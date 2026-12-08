@@ -22,10 +22,10 @@ sources:
 
 # Warranty Policy
 
-## 1. NovaBazaar window vs. manufacturer warranty
+## 1. ResolveIQ window vs. manufacturer warranty
 
-- **Within 10 days of delivery**, a defect is handled by NovaBazaar under the Defective Items Policy (refund or replacement).
-- **After 10 days**, a defect is handled by the **manufacturer's warranty**, if the product has one. NovaBazaar does not refund or replace the item at this stage, but we help you start the claim.
+- **Within 10 days of delivery**, a defect is handled by ResolveIQ under the Defective Items Policy (refund or replacement).
+- **After 10 days**, a defect is handled by the **manufacturer's warranty**, if the product has one. ResolveIQ does not refund or replace the item at this stage, but we help you start the claim.
 
 ## 2. Typical warranty periods
 
@@ -41,7 +41,7 @@ The exact warranty is shown on the product page and on the warranty card in the 
 ## 3. How to make a warranty claim
 
 1. Find the warranty card or the brand's service details in the box or on the product page.
-2. Keep your NovaBazaar invoice. You can download it from your order page. This is your proof of purchase.
+2. Keep your ResolveIQ invoice. You can download it from your order page. This is your proof of purchase.
 3. Contact the brand's authorised service centre or customer care, and describe the problem.
 4. The brand decides whether to repair or replace the item under its warranty terms.
 
@@ -57,5 +57,5 @@ Consumer Protection (E-Commerce) Rules, 2020, Rule 5(3)(c), requires marketplace
 
 ## 6. Examples
 
-- *Blender stopped working 34 days after delivery:* not eligible for a NovaBazaar refund. It is under the 12-month manufacturer warranty, so the claim steps above are shared.
+- *Blender stopped working 34 days after delivery:* not eligible for a ResolveIQ refund. It is under the 12-month manufacturer warranty, so the claim steps above are shared.
 - *Cotton shirt seam tore after 2 months:* outside the change-of-mind window and the defect window, and apparel has no warranty. Our support team can review it as a goodwill case.

@@ -22,7 +22,7 @@ sources:
 
 ## 1. Accepted payment methods
 
-We accept UPI, debit cards, credit cards, net banking, NovaBazaar gift cards and Cash on Delivery (COD). You can see the methods available for each order at checkout.
+We accept UPI, debit cards, credit cards, net banking, ResolveIQ gift cards and Cash on Delivery (COD). You can see the methods available for each order at checkout.
 
 We never ask for your full card number, CVV, OTP or UPI PIN on chat, phone or email. Please do not share them.
 

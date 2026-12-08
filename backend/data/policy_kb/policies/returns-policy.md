@@ -56,7 +56,7 @@ The following cannot be returned for a change of mind:
 | Innerwear | Underwear, lingerie, swimwear |
 | Personal-care items once opened | Face cream, perfume, trimmers, toothbrushes with the seal broken |
 | Digital goods | Software keys, e-books, game codes |
-| Gift cards | NovaBazaar and third-party gift cards |
+| Gift cards | ResolveIQ and third-party gift cards |
 
 **Exception:** items in these categories *can* be returned if they are defective, damaged in transit, or the wrong item.
 

@@ -1,4 +1,35 @@
+import { useEffect, useState, type ReactNode } from "react";
 import type { Citation, TraceStep } from "./api";
+
+export function Icon({ name, size = 18 }: { name: string; size?: number }) {
+  const paths: Record<string, ReactNode> = {
+    chevron: <path d="m8 10 4 4 4-4" />,
+    arrow: <><path d="m9 18 6-6-6-6" /><path d="M15 12H3" /></>,
+    paperclip: <><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.5-9.5a4 4 0 0 1 5.7 5.7l-9.6 9.5a2 2 0 0 1-2.8-2.8l8.9-8.9" /></>,
+    mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></>,
+    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+    filter: <path d="M4 5h16M7 12h10M10 19h4" />,
+    shield: <><path d="M12 3 4 6v5c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></>,
+    camera: <><path d="M4 7h3l2-3h6l2 3h3v13H4Z" /><circle cx="12" cy="13" r="4" /></>,
+    check: <path d="m5 12 4 4L19 6" />,
+    x: <path d="m6 6 12 12M18 6 6 18" />,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    file: <><path d="M6 2h8l4 4v16H6Z" /><path d="M14 2v5h5M9 13h6M9 17h6" /></>,
+    logout: <><path d="M10 5H4v14h6M14 8l4 4-4 4M18 12H8" /></>,
+    chart: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
+    gear: <><circle cx="12" cy="12" r="3" /><path d="M19 13.5a7 7 0 0 0 0-3l2-1.5-2-3.5-2.4 1a8 8 0 0 0-2.6-1.5L13.7 2h-4L9.4 5a8 8 0 0 0-2.6 1.5L4.5 5.5 2.5 9l2 1.5a7 7 0 0 0 0 3l-2 1.5 2 3.5 2.3-1A8 8 0 0 0 9.4 19l.3 3h4l.3-3a8 8 0 0 0 2.6-1.5l2.4 1 2-3.5Z" /></>,
+  };
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
+  return <span className={`badge ${tone}`}>{children}</span>;
+}
+
+export function Button({ children, kind = "primary", icon, disabled, onClick, className = "", type = "button" }:
+  { children: ReactNode; kind?: string; icon?: string; disabled?: boolean; onClick?: () => void; className?: string; type?: "button" | "submit" }) {
+  return <button type={type} className={`button ${kind} ${className}`} disabled={disabled} onClick={onClick}>{icon && <Icon name={icon} size={17} />}{children}</button>;
+}
 
 const LABEL: Record<string, string> = {
   RESOLVED: "Resolved", PENDING_APPROVAL: "Waiting for approval", ESCALATED: "With a specialist",
@@ -6,37 +37,108 @@ const LABEL: Record<string, string> = {
   AUTO_RESOLVE: "Auto-resolve", ESCALATE: "Escalate",
 };
 const TONE: Record<string, string> = {
-  RESOLVED: "ok", AUTO_RESOLVE: "ok", PENDING_APPROVAL: "hum", ESCALATED: "bad", ESCALATE: "bad",
+  RESOLVED: "green", AUTO_RESOLVE: "green", PENDING_APPROVAL: "amber", ESCALATED: "neutral", ESCALATE: "neutral",
 };
-
-export function StatusBadge({ status }: { status: string | null }) {
+export function StatusBadge({ status, dot = false }: { status: string | null; dot?: boolean }) {
   if (!status) return null;
-  return <span className={`badge ${TONE[status] ?? ""}`}>{LABEL[status] ?? status}</span>;
+  return <Badge tone={TONE[status] ?? "neutral"}>{dot && <span className="status-dot" />}{LABEL[status] ?? status}</Badge>;
 }
 
-export function Citations({ items }: { items: Citation[] }) {
-  return (
-    <div className="cites">
-      {items.map((c) => (
-        <details key={c.id}>
-          <summary><b>[{c.id}]</b> {c.title} › {c.section} <span className="muted">v{c.version}</span></summary>
-          <p>{c.text}</p>
-        </details>
-      ))}
+/* Tiny safe markdown renderer: **bold**, *italic*, `code`, "- " bullets, "1." lists, "#" headings.
+   Builds React nodes only (no innerHTML), so policy text cannot inject markup. */
+function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)/g;
+  let last = 0, k = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const t = m[0];
+    if (t.startsWith("**")) out.push(<strong key={k++}>{t.slice(2, -2)}</strong>);
+    else if (t.startsWith("`")) out.push(<code key={k++}>{t.slice(1, -1)}</code>);
+    else out.push(<em key={k++}>{t.slice(1, -1)}</em>);
+    last = m.index + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+export function Markdown({ text, inlineOnly = false, className = "" }: { text: string; inlineOnly?: boolean; className?: string }) {
+  const lines = (text ?? "").split(/\r?\n/);
+  if (inlineOnly)
+    return <span className={`md ${className}`}>{lines.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</span>;
+  const blocks: ReactNode[] = [];
+  let para: string[] = [], list: string[] = [], ordered = false;
+  const flushPara = () => { if (para.length) blocks.push(<p key={blocks.length}>{para.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</p>); para = []; };
+  const flushList = () => {
+    if (!list.length) return;
+    const items = list.map((l, i) => <li key={i}>{inline(l)}</li>);
+    blocks.push(ordered ? <ol key={blocks.length}>{items}</ol> : <ul key={blocks.length}>{items}</ul>); list = [];
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    const bullet = line.match(/^[-*•]\s+(.*)/), num = line.match(/^\d+[.)]\s+(.*)/), head = line.match(/^#{1,6}\s+(.*)/);
+    if (!line) { flushPara(); flushList(); }
+    else if (bullet || num) { flushPara(); if (list.length && ordered !== !!num) flushList(); ordered = !!num; list.push((bullet ?? num)![1]); }
+    else if (head) { flushPara(); flushList(); blocks.push(<p key={blocks.length}><strong>{inline(head[1])}</strong></p>); }
+    else { flushList(); para.push(line); }
+  }
+  flushPara(); flushList();
+  return <div className={`md ${className}`}>{blocks}</div>;
+}
+
+
+export function ThemeSelect() {
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem("resolveiq-theme") || "light"; } catch { return "light"; } });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("resolveiq-theme", theme); } catch { /* storage may be blocked */ }
+  }, [theme]);
+  return <label className="theme-select" aria-label="Theme">
+    <span className="theme-icon">{theme === "dark" ? "◐" : "○"}</span>
+    <select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select>
+    <Icon name="chevron" size={13} />
+  </label>;
+}
+
+export function Citations({ items, firstOpen = true }: { items: Citation[]; firstOpen?: boolean }) {
+  const [open, setOpen] = useState(firstOpen ? 0 : -1);
+  return <>{items.map((c, i) => (
+    <div key={c.id} className={`citation ${open === i ? "open" : ""}`}>
+      <button onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
+        <span className="caret">›</span><span>[{c.id}] {c.title} › {c.section}</span><span className="version">v{c.version}</span>
+      </button>
+      {open === i && <div className="citation-body"><Markdown text={c.text} /></div>}
     </div>
-  );
+  ))}</>;
 }
 
-export function Trace({ steps }: { steps: TraceStep[] }) {
-  return (
-    <ol className="trace">
-      {steps.map((s, i) => (
-        <li key={i} className={s.fired ? "fired" : s.gate.startsWith("Rules evaluated") ? "eval" : ""}>
-          <span className="g">{s.gate}</span>
-          <span className="r">{s.rule}</span>
-          <span className="n">{s.fired ? "← decided here" : s.note}</span>
-        </li>
-      ))}
-    </ol>
-  );
+export function Progress({ current = 2 }: { current?: number }) {
+  const steps = ["Received", "Understood", "Decided", "Done"];
+  return <div className="progress">{steps.map((s, i) => <div className={`progress-step ${i <= current ? "active" : ""}`} key={s}><span className="dot" /><span>{s}</span>{i < steps.length - 1 && <i />}</div>)}</div>;
 }
+export const progressFor = (status: string) => (status === "RESOLVED" || status === "CLOSED" ? 3 : status === "ANALYZING" || status === "OPEN" ? 1 : 2);
+
+/* One row of the rule trace. Rows that decided get the purple "decided here" badge. */
+export function Trace({ steps }: { steps: TraceStep[] }) {
+  return <div className="rules">{steps.map((s, i) => {
+    const eval_ = s.gate.startsWith("Rules evaluated");
+    return <div key={i} className={`rule-row ${s.fired ? "decided" : ""}`}>
+      <span className={`rule-icon ${s.fired || !eval_ ? "pass" : "skip"}`}><Icon name={s.fired || !eval_ ? "check" : "arrow"} size={13} /></span>
+      <code>{s.rule || String(i + 1)}</code>
+      <div><b>{s.gate}</b><small>{s.fired ? s.note || "This rule decided the outcome" : s.note}</small></div>
+      {s.fired && <Badge tone="purple">decided here</Badge>}
+    </div>;
+  })}</div>;
+}
+
+/* The demo store runs on a fixed clock; ages are measured against the server clock, not the browser's. */
+let clockOffset = 0;
+export const syncClock = (serverNowIso: string) => { clockOffset = new Date(serverNowIso).getTime() - Date.now(); };
+const nowMs = () => Date.now() + clockOffset;
+export const age = (iso: string) => {
+  const m = Math.max(0, Math.round((nowMs() - new Date(iso).getTime()) / 60000));
+  return m < 60 ? `${m || 1}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+};
+export const slaTone = (iso: string) => { const h = (nowMs() - new Date(iso).getTime()) / 3600000; return h < 4 ? "grey" : h < 24 ? "amber" : "red"; };
+export const initials = (name: string) => name.replace(/\(.*\)/, "").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+export const human = (s: string | null | undefined) => (s ? s.toLowerCase().replace(/_/g, " ") : "");
