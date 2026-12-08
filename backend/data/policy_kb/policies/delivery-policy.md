@@ -39,7 +39,7 @@ sources:
 | How late | What you get |
 |---|---|
 | 1 to 2 days late | An apology and updated tracking. No compensation. |
-| **3 or more days late** | A **₹100 NovaBazaar voucher**, once per order. |
+| **3 or more days late** | A **₹100 ResolveIQ voucher**, once per order. |
 | **7 or more days late with no tracking update** | The package is treated as **lost**. You get a **full refund** or a **free reshipment**, your choice. |
 
 - The ₹100 voucher is in addition to any refund for a lost package.

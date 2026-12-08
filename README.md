@@ -1,4 +1,4 @@
-# GenAI Complaint Resolver: progress demo
+# ResolveIQ: progress demo
 
 A working slice of the real stack: **FastAPI + PostgreSQL 16 (pgvector) + React/TypeScript**, running on the project's own datasets (store DB, policy KB, 78 end-to-end scenarios, 247 labelled complaints).
 
@@ -104,3 +104,7 @@ docker-compose.yml         db (pgvector) · api · web
 - The keyword baseline was written while looking at the complaint set, so its scores are optimistic. It's there to make the pipeline run end to end and to set a number the LLM must beat.
 - The pipeline runs synchronously in the request; the full build moves it to a background job with live updates.
 - Replacement orders and return pickups are simulated (recorded, not shipped).
+
+
+## Design
+The UI follows the Figma Make prototype (top navigation, numbered steps, progress tracker, three-panel ticket review) and is wired to the live API. Light and dark themes are in the header. Photo upload and the Telegram channel are previews only; voice uses the browser speech API (Chrome or Edge); Settings is read-only.

@@ -1,6 +1,6 @@
-# NovaBazaar Policy Knowledge Base (synthesized)
+# ResolveIQ Policy Knowledge Base (synthesized)
 
-This is the RAG "library" for the GenAI Complaint Resolver: 10 customer-facing policies, 1 archived version and 1 internal controls document. NovaBazaar is a fictional Indian e-commerce store.
+This is the RAG "library" for the ResolveIQ: 10 customer-facing policies, 1 archived version and 1 internal controls document. ResolveIQ is a fictional Indian e-commerce store.
 
 See **SOURCES.md** for where every part came from, with exact source examples, licences and links.
 

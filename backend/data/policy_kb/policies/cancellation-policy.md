@@ -55,7 +55,7 @@ Consumer Protection (E-Commerce) Rules, 2020, Rule 4(8):
 
 > "No e-commerce entity shall impose cancellation charges on consumers cancelling after confirming purchase unless similar charges are also borne by the e- commerce entity, if they cancel the purchase order unilaterally for any reason."
 
-NovaBazaar does not charge any cancellation fee.
+ResolveIQ does not charge any cancellation fee.
 
 ## 6. Examples
 

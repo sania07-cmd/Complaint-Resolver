@@ -19,8 +19,8 @@ params:
     LOW: 48
   grievance_officer:
     name: "Ms. A. Sharma (fictional)"
-    designation: "Grievance Officer, NovaBazaar"
-    email: "grievance@novabazaar.example"
+    designation: "Grievance Officer, ResolveIQ"
+    email: "grievance@resolveiq.example"
     phone: "+91-00000-00000"
 sources:
   - Consumer Protection (E-Commerce) Rules 2020, Rules 4(4), 4(5), 5(3)(b) (quoted)
@@ -60,8 +60,8 @@ When this happens, we tell you that a specialist is reviewing your case and when
 - Reply on the same ticket and ask for the case to be reviewed by a specialist.
 - You can also contact our Grievance Officer:
   - **Name:** Ms. A. Sharma (fictional, for this project)
-  - **Designation:** Grievance Officer, NovaBazaar
-  - **Email:** grievance@novabazaar.example
+  - **Designation:** Grievance Officer, ResolveIQ
+  - **Email:** grievance@resolveiq.example
   - **Phone:** +91-00000-00000
 - You can also approach the National Consumer Helpline (NCH) of the Government of India.
 

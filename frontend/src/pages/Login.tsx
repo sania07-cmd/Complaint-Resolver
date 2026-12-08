@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, post, setToken, type User } from "../api";
+import { Badge, Button, Icon, ThemeSelect, initials } from "../ui";
 
 type Demo = { name: string; email: string; scenario: string; sample_message?: string; orders?: string };
 
@@ -22,40 +23,49 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
 
-  return (
-    <div className="login">
-      <section className="hero">
-        <h1>Sign in as a demo account</h1>
-        <p>Each customer is set up for one complaint scenario in the seeded store. Pick one, send their complaint, then sign in as Rahul (agent) or Meera (admin) to approve it.</p>
-        <form className="manual" onSubmit={(e) => { e.preventDefault(); login(); }}>
-          <input aria-label="Email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input aria-label="Password" placeholder="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button disabled={busy}>Sign in</button>
-        </form>
-        {demo && <p className="hint">Every demo account uses the password <code>{demo.password}</code>.</p>}
-        {err && <p className="error">{err}</p>}
-      </section>
+  const account = (d: Demo, role: "customer" | "agent" | "admin", sub: string) => (
+    <button key={d.email} className="account-card" onClick={() => login(d.email)} disabled={busy}>
+      <span className={`avatar ${role === "customer" ? "" : "dark"}`}>{initials(d.name)}</span>
+      <span><b>{d.name.replace(/\s*\(.*\)/, "")}</b><small>{sub}</small></span>
+      <Badge tone={role === "customer" ? "purple" : role === "agent" ? "blue" : "dark"}>{role}</Badge><Icon name="arrow" />
+    </button>
+  );
 
-      {demo && (
-        <>
-          <h2 className="sub">Staff</h2>
-          <div className="cards">
-            {demo.staff.map((s) => (
-              <button key={s.email} className="acct staff" onClick={() => login(s.email)} disabled={busy}>
-                <b>{s.name}</b><span>{s.scenario}</span>
-              </button>
-            ))}
+  return (
+    <div className="login-page">
+      <header className="login-header">
+        <div className="brand"><span className="brand-mark">R</span><span>ResolveIQ <b>Complaint Resolver</b></span></div>
+        <div className="login-header-actions"><span>Decision support for every complaint</span><ThemeSelect /></div>
+      </header>
+      <main className="login-main">
+        <section className="login-intro">
+          <Badge tone="purple">POLICY-FIRST RESOLUTION</Badge>
+          <h1>Every complaint,<br />resolved with clarity.</h1>
+          <p>Fast answers for customers. Explainable decisions for your team. Every outcome grounded in policy.</p>
+          <div className="trust-row"><span><Icon name="shield" /> Auditable</span><span><Icon name="clock" /> Fast</span><span><Icon name="file" /> Consistent</span></div>
+        </section>
+        <section className="login-panels">
+          <form className="card sign-in" onSubmit={(e) => { e.preventDefault(); login(); }}>
+            <div><p className="eyebrow">WELCOME BACK</p><h2>Sign in</h2><p className="muted">Use your work or customer account.</p></div>
+            <label>Email address<input placeholder="you@example.com" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label>Password<input placeholder="Enter your password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            {err && <div className="error-box">{err}</div>}
+            <Button type="submit" className="full" disabled={busy || !email || !password}>Sign in <Icon name="arrow" /></Button>
+            {demo && <p className="muted">Every demo account uses the password <code>{demo.password}</code>.</p>}
+          </form>
+          <div className="demo-card">
+            <div><p className="eyebrow">EXPLORE THE DEMO</p><h3>Choose an account</h3></div>
+            {!demo && !err && <p className="muted">Loading demo accounts…</p>}
+            {demo && <>
+              <p className="section-label">STAFF</p>
+              {demo.staff.map((s) => account(s, /admin|meera/i.test(s.name + s.scenario) ? "admin" : "agent", s.scenario))}
+              <p className="section-label">CUSTOMERS · {demo.customers.length} scenarios</p>
+              <div className="demo-scroll">{demo.customers.map((c) => account(c, "customer", c.scenario))}</div>
+            </>}
           </div>
-          <h2 className="sub">Customers</h2>
-          <div className="cards">
-            {demo.customers.map((c) => (
-              <button key={c.email} className="acct" onClick={() => login(c.email)} disabled={busy}>
-                <b>{c.name}</b><span>{c.scenario}</span><small>{c.orders}</small>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+        </section>
+      </main>
+      <div className="login-footer">Secure demo environment · No real customer data</div>
     </div>
   );
 }

@@ -46,7 +46,7 @@ Refunds are paid as described in the Refund Policy. Return pickup for a defectiv
 
 ## 4. After the 10-day window
 
-- After 10 days we cannot offer a refund or replacement from NovaBazaar.
+- After 10 days we cannot offer a refund or replacement from ResolveIQ.
 - If the product has a manufacturer warranty, you can still get it repaired or replaced through the manufacturer. See the Warranty Policy for the steps.
 
 ## 5. Regulatory basis

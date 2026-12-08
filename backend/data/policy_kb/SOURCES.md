@@ -2,7 +2,7 @@
 
 This file explains where each part of the synthesized policy knowledge base came from. For each original source it gives: a link, the licence, the fields, a couple of **exact** examples copied from the source, how the source was used, and why it could not be used directly.
 
-The store name **NovaBazaar** is fictional. All ₹ amounts, time windows and the Grievance Officer details are project values, not real company data.
+The store name **ResolveIQ** is fictional. All ₹ amounts, time windows and the Grievance Officer details are project values, not real company data.
 
 ---
 
@@ -98,7 +98,7 @@ The policy has no fields; it is prose. Its structure is: **who the agent can hel
 
 | τ-bench element | Used in | How |
 |---|---|---|
-| Per-action section layout (status check → info to collect → outcome) | Cancellation, Returns, Wrong Item, Defective | Each NovaBazaar policy follows the same "conditions → what we need → what happens" order, which also chunks cleanly by heading. |
+| Per-action section layout (status check → info to collect → outcome) | Cancellation, Returns, Wrong Item, Defective | Each ResolveIQ policy follows the same "conditions → what we need → what happens" order, which also chunks cleanly by heading. |
 | "only if its status is 'pending' … check its status before taking the action" | `cancellation-policy.md` §1 | Adapted to Indian statuses: *Placed/Packed = cancellable*, *Shipped+ = not cancellable* (R8). |
 | "(either 'no longer needed' or 'ordered by mistake')" | `cancellation-policy.md` params `cancellation_reasons` | Kept both reasons and added realistic ones (wrong size, better price). |
 | "refunded via the original payment method immediately if it is gift card, otherwise in 5 to 7 business days" | `refund-policy.md` §4, params `refund_eta_*` | Kept the gift-card-immediate / 5–7 business days split almost word for word (it matches R15). |

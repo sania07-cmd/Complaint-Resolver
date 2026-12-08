@@ -49,8 +49,8 @@
     },
     "grievance_officer": {
       "name": "Ms. A. Sharma (fictional)",
-      "designation": "Grievance Officer, NovaBazaar",
-      "email": "grievance@novabazaar.example",
+      "designation": "Grievance Officer, ResolveIQ",
+      "email": "grievance@resolveiq.example",
       "phone": "+91-00000-00000"
     },
     "auto_refund_cap_inr": 5000,

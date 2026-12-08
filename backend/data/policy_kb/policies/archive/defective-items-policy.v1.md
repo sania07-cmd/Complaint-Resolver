@@ -30,4 +30,4 @@ sources:
 
 ## 3. After the window
 
-- After 7 days, NovaBazaar cannot offer a refund or replacement. Manufacturer warranty may still apply.
+- After 7 days, ResolveIQ cannot offer a refund or replacement. Manufacturer warranty may still apply.

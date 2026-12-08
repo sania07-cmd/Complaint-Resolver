@@ -22,7 +22,7 @@ sources:
 
 # Refund Policy
 
-This policy explains how NovaBazaar pays refunds once a refund has been approved under one of our other policies (Defective Items, Damaged in Transit, Wrong Item, Returns, Cancellation, Delivery, or Payments). It does not decide *whether* you are eligible. Each of those policies does that.
+This policy explains how ResolveIQ pays refunds once a refund has been approved under one of our other policies (Defective Items, Damaged in Transit, Wrong Item, Returns, Cancellation, Delivery, or Payments). It does not decide *whether* you are eligible. Each of those policies does that.
 
 ## 1. When a refund is issued
 
@@ -46,8 +46,8 @@ This policy explains how NovaBazaar pays refunds once a refund has been approved
 | How you paid | Where the refund goes | Expected time |
 |---|---|---|
 | UPI, debit card, credit card, net banking | The original payment method | 5 to 7 business days |
-| NovaBazaar gift card | Back to the same gift card | Immediately |
-| Cash on Delivery (COD) | Bank transfer to an account you provide, or NovaBazaar store credit | 5 to 7 business days (bank transfer); immediately (store credit) |
+| ResolveIQ gift card | Back to the same gift card | Immediately |
+| Cash on Delivery (COD) | Bank transfer to an account you provide, or ResolveIQ store credit | 5 to 7 business days (bank transfer); immediately (store credit) |
 
 - Refunds must go to the original payment method, except for COD orders as shown above.
 - We cannot send a refund to a different person's account or to a different card.
@@ -60,7 +60,7 @@ This policy explains how NovaBazaar pays refunds once a refund has been approved
 
 ## 6. Regulatory basis
 
-NovaBazaar follows the Consumer Protection (E-Commerce) Rules, 2020. Rule 4(10) states:
+ResolveIQ follows the Consumer Protection (E-Commerce) Rules, 2020. Rule 4(10) states:
 
 > "Every e-commerce entity shall effect all payments towards accepted refund requests of the consumers as prescribed by the Reserve Bank of India or any other competent authority under any law for the time being in force, within a reasonable period of time, or as prescribed under applicable laws."
 
