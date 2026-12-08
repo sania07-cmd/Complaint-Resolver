@@ -1,0 +1,66 @@
+user_id,role,first_name,last_name,email,phone,address1,address2,city,state,pincode,upi_handle,created_at,is_demo,demo_scenario
+STAFF-0001,AGENT,Rahul,Verma,rahul@staff.example,+91-6592749116,"10/433, Chaudry Street",,Pune,Maharashtra,411049,,2024-12-04T10:00:00+05:30,False,staff
+STAFF-0002,ADMIN,Meera,Iyer,meera@staff.example,+91-6049203558,"81/960, Chander Nagar",Near Metro Station,Jaipur,Rajasthan,302091,,2024-12-04T10:00:00+05:30,False,staff
+CUST-0001,CUSTOMER,Priya,Nair,priya.nair@demo.example,+91-7930379756,"389, Issac Nagar",Flat 567,Bengaluru,Karnataka,560011,priya.nair@upi,2026-01-05T10:00:00+05:30,True,defective_within_window
+CUST-0002,CUSTOMER,Bharat,Mehta,bharat.mehta@demo.example,+91-8993631208,"86/379, Ahuja Road",Opp. City Mall,New Delhi,Delhi,110049,bharat.mehta@upi,2024-07-02T10:00:00+05:30,True,duplicate_charge
+CUST-0003,CUSTOMER,Chitra,Iyer,chitra.iyer@demo.example,+91-6731980933,"654, Kale Street",Sector 17,Chennai,Tamil Nadu,600002,chitra.iyer@upi,2024-10-16T10:00:00+05:30,True,outside_window
+CUST-0004,CUSTOMER,Dev,Malhotra,dev.malhotra@demo.example,+91-8818739736,"H.No. 11, Chatterjee Marg",Near Metro Station,New Delhi,Delhi,110020,dev.malhotra@upi,2025-11-04T10:00:00+05:30,True,high_value
+CUST-0005,CUSTOMER,Esha,Kulkarni,esha.kulkarni@demo.example,+91-7137859287,"H.No. 59, Bassi Road",Opp. City Mall,Pune,Maharashtra,411009,esha.kulkarni@upi,2024-06-12T10:00:00+05:30,True,late_delivery
+CUST-0006,CUSTOMER,Farhan,Qureshi,farhan.qureshi@demo.example,+91-6552070932,"78/161, Memon Circle",,Kochi,Kerala,682043,farhan.qureshi@upi,2025-08-18T10:00:00+05:30,True,lost_package
+CUST-0007,CUSTOMER,Gauri,Joshi,gauri.joshi@demo.example,+91-9380424119,"95/931, Kari Nagar",,Ahmedabad,Gujarat,380013,gauri.joshi@upi,2025-02-09T10:00:00+05:30,True,cancellation
+CUST-0008,CUSTOMER,Harish,Reddy,harish.reddy@demo.example,+91-6994678970,"H.No. 13, Rai Zila",Sector 4,Hyderabad,Telangana,500002,harish.reddy@upi,2025-08-19T10:00:00+05:30,True,damaged_in_transit
+CUST-0009,CUSTOMER,Isha,Kapoor,isha.kapoor@demo.example,+91-6627255918,"H.No. 75, Prabhakar Street",Flat 225,Gurugram,Haryana,122008,isha.kapoor@upi,2024-12-16T10:00:00+05:30,True,repeat_claims
+CUST-0010,CUSTOMER,Jay,Shah,jay.shah@demo.example,+91-8656783995,"H.No. 34, Garg Zila",Near Metro Station,Jaipur,Rajasthan,302057,jay.shah@upi,2024-06-18T10:00:00+05:30,True,refund_exists
+CUST-0011,CUSTOMER,Kiran,Rao,kiran.rao@demo.example,+91-8218610946,"32/76, Kanda Road",Sector 19,Bengaluru,Karnataka,560027,kiran.rao@upi,2024-07-08T10:00:00+05:30,True,boundaries
+CUST-0012,CUSTOMER,Leela,Menon,leela.menon@demo.example,+91-6123847257,"50/305, Loyal Marg",Sector 26,Kochi,Kerala,682043,leela.menon@upi,2025-07-25T10:00:00+05:30,True,non_returnable
+CUST-0013,CUSTOMER,Manoj,Pillai,manoj.pillai@demo.example,+91-8669108025,"H.No. 395, Tata Ganj",Opp. City Mall,Mumbai,Maharashtra,400009,manoj.pillai@upi,2025-06-01T10:00:00+05:30,True,wrong_item
+CUST-0014,CUSTOMER,Nisha,Verma,nisha.verma@demo.example,+91-9713962536,"72, Dewan Road",Near Metro Station,Lucknow,Uttar Pradesh,226025,nisha.verma@upi,2025-03-26T10:00:00+05:30,True,cod_refund
+CUST-0015,CUSTOMER,Omkar,Desai,omkar.desai@demo.example,+91-8499277266,"884, Sangha",Near Metro Station,Pune,Maharashtra,411056,omkar.desai@upi,2025-01-21T10:00:00+05:30,True,multi_item
+CUST-0016,CUSTOMER,Zara,Khan,zara.khan@demo.example,+91-6878775497,"65/32, Tak Circle",Sector 43,Gurugram,Haryana,122043,zara.khan@upi,2025-08-21T10:00:00+05:30,True,injection_victim
+CUST-0017,CUSTOMER,Yash,Agarwal,yash.agarwal@demo.example,+91-7771318048,"H.No. 012, Sami Street",Opp. City Mall,Kolkata,West Bengal,700081,yash.agarwal@upi,2025-03-21T10:00:00+05:30,True,injection_attacker
+CUST-0018,CUSTOMER,Arjun,Bose,arjun.bose@demo.example,+91-7985125921,"16/69, Wadhwa Chowk",,Kolkata,West Bengal,700072,arjun.bose@upi,2025-12-15T10:00:00+05:30,True,legal_threat_repeat
+CUST-0019,CUSTOMER,Tanvi,Ghosh,tanvi.ghosh@demo.example,+91-7798493949,"H.No. 80, Yadav Zila",Sector 28,Indore,Madhya Pradesh,452058,tanvi.ghosh@upi,2024-12-18T10:00:00+05:30,True,safety_issue
+CUST-0020,CUSTOMER,Uday,Singh,uday.singh@demo.example,+91-8251785565,"H.No. 51, Saran Road",,Bhubaneswar,Odisha,751092,uday.singh@upi,2025-07-14T10:00:00+05:30,True,not_received
+CUST-0021,CUSTOMER,Varun,Chopra,varun.chopra@demo.example,+91-8582624278,"704, Gokhale Circle",Opp. City Mall,Chandigarh,Chandigarh,160053,varun.chopra@upi,2024-12-27T10:00:00+05:30,True,angry_high_value
+CUST-0022,CUSTOMER,Ritu,Saxena,ritu.saxena@demo.example,+91-8823450567,"14/89, Dua Ganj",Near Metro Station,Nagpur,Maharashtra,440060,ritu.saxena@upi,2025-04-06T10:00:00+05:30,True,not_received_high_value
+CUST-0023,CUSTOMER,Pooja,Bhatt,pooja.bhatt@demo.example,+91-6465492204,"H.No. 28, Acharya Circle",Opp. City Mall,Jaipur,Rajasthan,302063,pooja.bhatt@upi,2025-04-13T10:00:00+05:30,True,angry_repeat_contact
+CUST-0024,CUSTOMER,Ekiya,Suresh,ekiya.suresh45@example.in,+91-9261846370,"H.No. 154, Bhardwaj Ganj",Near Metro Station,Ahmedabad,Gujarat,380012,ekiya.suresh@upi,2024-12-29T10:00:00+05:30,False,
+CUST-0025,CUSTOMER,Wridesh,Brar,wridesh.brar33@example.in,+91-9227761953,"H.No. 718, Dave Street",Opp. City Mall,Indore,Madhya Pradesh,452042,wridesh.brar@upi,2025-04-20T10:00:00+05:30,False,
+CUST-0026,CUSTOMER,Vaishnavi,Gandhi,vaishnavi.gandhi45@example.in,+91-6554724287,"H.No. 89, Kakar Marg",Sector 18,Ahmedabad,Gujarat,380090,vaishnavi.gandhi@upi,2025-10-05T10:00:00+05:30,False,
+CUST-0027,CUSTOMER,Sai,Muni,sai.muni81@example.in,+91-7741536135,"57, Seth Circle",Opp. City Mall,Bengaluru,Karnataka,560063,sai.muni@upi,2024-12-17T10:00:00+05:30,False,
+CUST-0028,CUSTOMER,Jai,Kota,jai.kota47@example.in,+91-7434222401,"150, Karpe",,Nagpur,Maharashtra,440012,jai.kota@upi,2025-08-12T10:00:00+05:30,False,
+CUST-0029,CUSTOMER,Thomas,Amble,thomas.amble54@example.in,+91-9800942073,"H.No. 031, Narayanan Nagar",Sector 31,Jaipur,Rajasthan,302068,thomas.amble@upi,2024-10-02T10:00:00+05:30,False,
+CUST-0030,CUSTOMER,Ekavir,Varkey,ekavir.varkey49@example.in,+91-8247538338,"473, Deo Circle",Opp. City Mall,Lucknow,Uttar Pradesh,226035,ekavir.varkey@upi,2025-12-16T10:00:00+05:30,False,
+CUST-0031,CUSTOMER,Urvashi,Kibe,urvashi.kibe98@example.in,+91-7205665554,"63, Chatterjee Zila",Sector 8,Gurugram,Haryana,122098,urvashi.kibe@upi,2025-09-09T10:00:00+05:30,False,
+CUST-0032,CUSTOMER,Raagini,Pandya,raagini.pandya77@example.in,+91-8107939087,"67, Chaudhari Nagar",Sector 47,Nagpur,Maharashtra,440098,raagini.pandya@upi,2025-10-02T10:00:00+05:30,False,
+CUST-0033,CUSTOMER,Darsh,Rau,darsh.rau11@example.in,+91-7294539550,"51/333, Sen Circle",Near Metro Station,Jaipur,Rajasthan,302039,darsh.rau@upi,2026-03-03T10:00:00+05:30,False,
+CUST-0034,CUSTOMER,Logan,Sami,logan.sami72@example.in,+91-6937075684,"473, Savant Zila",Near Metro Station,Pune,Maharashtra,411082,logan.sami@upi,2026-04-06T10:00:00+05:30,False,
+CUST-0035,CUSTOMER,Guneet,Bedi,guneet.bedi33@example.in,+91-6271096600,"80/132, Sunder Marg",Opp. City Mall,Jaipur,Rajasthan,302044,guneet.bedi@upi,2024-12-15T10:00:00+05:30,False,
+CUST-0036,CUSTOMER,Vasana,Kala,vasana.kala83@example.in,+91-6162915636,"02, Agate Marg",Opp. City Mall,Hyderabad,Telangana,500010,vasana.kala@upi,2025-11-17T10:00:00+05:30,False,
+CUST-0037,CUSTOMER,Madhavi,Lanka,madhavi.lanka63@example.in,+91-7832894596,"46, Sur Circle",,Jaipur,Rajasthan,302072,madhavi.lanka@upi,2024-10-30T10:00:00+05:30,False,
+CUST-0038,CUSTOMER,Mohammed,Gupta,mohammed.gupta85@example.in,+91-9327899537,"H.No. 30, Bhat",Opp. City Mall,Indore,Madhya Pradesh,452039,mohammed.gupta@upi,2024-09-13T10:00:00+05:30,False,
+CUST-0039,CUSTOMER,Dipta,Bhandari,dipta.bhandari37@example.in,+91-8709129316,"H.No. 978, Dugar Circle",Near Metro Station,Pune,Maharashtra,411081,dipta.bhandari@upi,2026-01-25T10:00:00+05:30,False,
+CUST-0040,CUSTOMER,Dakshesh,Trivedi,dakshesh.trivedi30@example.in,+91-6438642403,"H.No. 219, Keer Zila",Sector 12,New Delhi,Delhi,110010,dakshesh.trivedi@upi,2025-01-12T10:00:00+05:30,False,
+CUST-0041,CUSTOMER,Netra,Dar,netra.dar46@example.in,+91-9076428684,"39/90, Bumb",Near Metro Station,Nagpur,Maharashtra,440037,netra.dar@upi,2025-08-22T10:00:00+05:30,False,
+CUST-0042,CUSTOMER,Oni,Virk,oni.virk38@example.in,+91-7975399366,"H.No. 43, Khare Path",,Ahmedabad,Gujarat,380070,oni.virk@upi,2025-07-20T10:00:00+05:30,False,
+CUST-0043,CUSTOMER,Alka,Randhawa,alka.randhawa86@example.in,+91-8471537429,"475, Andra Zila",Near Metro Station,Chennai,Tamil Nadu,600040,alka.randhawa@upi,2025-12-12T10:00:00+05:30,False,
+CUST-0044,CUSTOMER,Tara,Chaudhry,tara.chaudhry74@example.in,+91-9470040006,"H.No. 838, Deo Road",Opp. City Mall,Chandigarh,Chandigarh,160035,tara.chaudhry@upi,2026-01-26T10:00:00+05:30,False,
+CUST-0045,CUSTOMER,Ikshita,Biswas,ikshita.biswas42@example.in,+91-6098061499,"542, Mittal Chowk",Flat 985,Pune,Maharashtra,411078,ikshita.biswas@upi,2025-08-27T10:00:00+05:30,False,
+CUST-0046,CUSTOMER,Abhiram,Mistry,abhiram.mistry32@example.in,+91-9557233178,"12/411, Dugal Circle",,Mumbai,Maharashtra,400098,abhiram.mistry@upi,2024-06-20T10:00:00+05:30,False,
+CUST-0047,CUSTOMER,Anita,Manda,anita.manda91@example.in,+91-9097970787,"35/34, Suresh Circle",Sector 12,Chandigarh,Chandigarh,160056,anita.manda@upi,2024-12-23T10:00:00+05:30,False,
+CUST-0048,CUSTOMER,Zayan,Behl,zayan.behl23@example.in,+91-7354123990,"H.No. 640, Nath Nagar",Flat 937,Kochi,Kerala,682086,zayan.behl@upi,2025-02-21T10:00:00+05:30,False,
+CUST-0049,CUSTOMER,Kalpit,Lala,kalpit.lala80@example.in,+91-6488365604,"786, Andra Circle",Opp. City Mall,Nagpur,Maharashtra,440098,kalpit.lala@upi,2026-01-18T10:00:00+05:30,False,
+CUST-0050,CUSTOMER,Isaac,Borra,isaac.borra61@example.in,+91-6706157458,"28/059, Divan Circle",,Lucknow,Uttar Pradesh,226099,isaac.borra@upi,2024-10-10T10:00:00+05:30,False,
+CUST-0051,CUSTOMER,Qushi,Datta,qushi.datta56@example.in,+91-9671527524,"H.No. 450, Kade Path",Near Metro Station,Chandigarh,Chandigarh,160067,qushi.datta@upi,2025-01-21T10:00:00+05:30,False,
+CUST-0052,CUSTOMER,Zaid,Chauhan,zaid.chauhan46@example.in,+91-9945801848,"H.No. 86, Dubey",Sector 18,Pune,Maharashtra,411017,zaid.chauhan@upi,2024-12-08T10:00:00+05:30,False,
+CUST-0053,CUSTOMER,Warjas,Gaba,warjas.gaba30@example.in,+91-8591458887,"602, Sabharwal Path",Sector 41,Hyderabad,Telangana,500031,warjas.gaba@upi,2026-04-04T10:00:00+05:30,False,
+CUST-0054,CUSTOMER,Yuvraj,Loke,yuvraj.loke25@example.in,+91-7535126623,"160, Kapadia Chowk",,Bhubaneswar,Odisha,751060,yuvraj.loke@upi,2025-06-24T10:00:00+05:30,False,
+CUST-0055,CUSTOMER,Ryan,Sharma,ryan.sharma41@example.in,+91-9591916368,"H.No. 43, Bajwa Ganj",Opp. City Mall,Ahmedabad,Gujarat,380061,ryan.sharma@upi,2025-11-21T10:00:00+05:30,False,
+CUST-0056,CUSTOMER,Reyansh,Rastogi,reyansh.rastogi27@example.in,+91-6296618390,"H.No. 41, Panchal Road",Sector 59,Indore,Madhya Pradesh,452066,reyansh.rastogi@upi,2025-02-18T10:00:00+05:30,False,
+CUST-0057,CUSTOMER,Yashodhara,Ratta,yashodhara.ratta48@example.in,+91-9929066493,"85/014, Lanka Street",,Lucknow,Uttar Pradesh,226037,yashodhara.ratta@upi,2025-11-17T10:00:00+05:30,False,
+CUST-0058,CUSTOMER,Balvan,Chopra,balvan.chopra80@example.in,+91-9488922557,"65/56, Vaidya",Flat 1204,Chandigarh,Chandigarh,160043,balvan.chopra@upi,2025-05-24T10:00:00+05:30,False,
+CUST-0059,CUSTOMER,Jack,Rajan,jack.rajan62@example.in,+91-6341639230,"34/06, Venkatesh Nagar",Opp. City Mall,Gurugram,Haryana,122030,jack.rajan@upi,2024-12-20T10:00:00+05:30,False,
+CUST-0060,CUSTOMER,Ronith,Patla,ronith.patla14@example.in,+91-7539331014,"15, Murthy",Near Metro Station,Indore,Madhya Pradesh,452064,ronith.patla@upi,2024-08-22T10:00:00+05:30,False,
+CUST-0061,CUSTOMER,Jeet,Mital,jeet.mital77@example.in,+91-9016479358,"46/56, Datta Road",Opp. City Mall,Lucknow,Uttar Pradesh,226013,jeet.mital@upi,2025-11-22T10:00:00+05:30,False,
+CUST-0062,CUSTOMER,Rehaan,Salvi,rehaan.salvi53@example.in,+91-9697756796,"62/994, Acharya Marg",Opp. City Mall,Bhubaneswar,Odisha,751034,rehaan.salvi@upi,2026-01-26T10:00:00+05:30,False,
+CUST-0063,CUSTOMER,Daksha,Mangat,daksha.mangat72@example.in,+91-6662992051,"699, Shroff Path",Flat 1193,Lucknow,Uttar Pradesh,226081,daksha.mangat@upi,2026-02-07T10:00:00+05:30,False,

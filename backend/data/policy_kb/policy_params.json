@@ -1,0 +1,291 @@
+{
+  "active_params": {
+    "account_issues_automated": false,
+    "one_customer_per_conversation": true,
+    "cancellable_statuses": [
+      "PLACED",
+      "PACKED"
+    ],
+    "non_cancellable_statuses": [
+      "SHIPPED",
+      "OUT_FOR_DELIVERY",
+      "DELIVERED"
+    ],
+    "cancellation_fee_inr": 0,
+    "cancellation_reasons": [
+      "NO_LONGER_NEEDED",
+      "ORDERED_BY_MISTAKE",
+      "WRONG_SIZE_OR_VARIANT",
+      "FOUND_BETTER_PRICE",
+      "DELIVERY_TOO_SLOW",
+      "OTHER"
+    ],
+    "damage_report_window_hours": 48,
+    "damage_photo_required_above_inr": 2000,
+    "damage_remedies": [
+      "FULL_REFUND",
+      "REPLACEMENT"
+    ],
+    "defective_window_days": 10,
+    "defective_remedies": [
+      "FULL_REFUND",
+      "REPLACEMENT"
+    ],
+    "delay_voucher_threshold_days": 3,
+    "delay_voucher_amount_inr": 100,
+    "lost_package_threshold_days": 7,
+    "lost_package_remedies": [
+      "FULL_REFUND",
+      "RESHIPMENT"
+    ],
+    "marked_delivered_not_received": "ESCALATE",
+    "grievance_ack_hours": 48,
+    "grievance_resolution_days": 30,
+    "human_review_sla_hours": {
+      "URGENT": 4,
+      "HIGH": 12,
+      "MEDIUM": 24,
+      "LOW": 48
+    },
+    "grievance_officer": {
+      "name": "Ms. A. Sharma (fictional)",
+      "designation": "Grievance Officer, NovaBazaar",
+      "email": "grievance@novabazaar.example",
+      "phone": "+91-00000-00000"
+    },
+    "auto_refund_cap_inr": 5000,
+    "agent_approval_cap_inr": 25000,
+    "max_refunds_per_order": 1,
+    "repeat_claim_max_refunds": 3,
+    "repeat_claim_window_days": 90,
+    "escalate_risk_flags": [
+      "LEGAL_THREAT",
+      "CHARGEBACK_THREAT",
+      "SAFETY_ISSUE",
+      "ABUSIVE"
+    ],
+    "angry_requires_approval_if": [
+      "REPEAT_CONTACT",
+      "HIGH_VALUE"
+    ],
+    "high_value_threshold_inr": 5000,
+    "review_denials": true,
+    "max_extraction_retries": 1,
+    "max_tool_calls": 6,
+    "max_side_effect_tools": 1,
+    "agent_timeout_seconds": 30,
+    "min_retrieval_score": 0.35,
+    "auto_resolve_confidence": 0.8,
+    "duplicate_charge_window_minutes": 30,
+    "accepted_payment_methods": [
+      "UPI",
+      "DEBIT_CARD",
+      "CREDIT_CARD",
+      "NET_BANKING",
+      "GIFT_CARD",
+      "COD"
+    ],
+    "duplicate_not_in_records": "ESCALATE",
+    "refund_eta_business_days_min": 5,
+    "refund_eta_business_days_max": 7,
+    "gift_card_refund_eta": "immediate",
+    "cod_refund_methods": [
+      "BANK_TRANSFER",
+      "STORE_CREDIT"
+    ],
+    "return_window_days": 7,
+    "return_shipping_fee_inr": 49,
+    "return_condition": "UNUSED_WITH_TAGS",
+    "non_returnable_categories": [
+      "PERISHABLES",
+      "INNERWEAR",
+      "PERSONAL_CARE_OPENED",
+      "DIGITAL_GOODS",
+      "GIFT_CARDS"
+    ],
+    "default_warranty_months": {
+      "ELECTRONICS": 12,
+      "APPLIANCES": 12,
+      "ELECTRONICS_ACCESSORIES": 6,
+      "APPAREL": 0,
+      "HOME_DECOR": 0
+    },
+    "wrong_item_window_days": 7,
+    "wrong_item_remedies": [
+      "CORRECT_ITEM",
+      "FULL_REFUND"
+    ],
+    "wrong_item_pickup_fee_inr": 0
+  },
+  "param_owner": {
+    "account_issues_automated": "account-and-privacy-policy",
+    "one_customer_per_conversation": "account-and-privacy-policy",
+    "cancellable_statuses": "cancellation-policy",
+    "non_cancellable_statuses": "cancellation-policy",
+    "cancellation_fee_inr": "cancellation-policy",
+    "cancellation_reasons": "cancellation-policy",
+    "damage_report_window_hours": "damaged-in-transit-policy",
+    "damage_photo_required_above_inr": "damaged-in-transit-policy",
+    "damage_remedies": "damaged-in-transit-policy",
+    "defective_window_days": "defective-items-policy",
+    "defective_remedies": "defective-items-policy",
+    "delay_voucher_threshold_days": "delivery-policy",
+    "delay_voucher_amount_inr": "delivery-policy",
+    "lost_package_threshold_days": "delivery-policy",
+    "lost_package_remedies": "delivery-policy",
+    "marked_delivered_not_received": "delivery-policy",
+    "grievance_ack_hours": "grievance-and-escalation-policy",
+    "grievance_resolution_days": "grievance-and-escalation-policy",
+    "human_review_sla_hours": "grievance-and-escalation-policy",
+    "grievance_officer": "grievance-and-escalation-policy",
+    "auto_refund_cap_inr": "approval-and-risk-controls",
+    "agent_approval_cap_inr": "approval-and-risk-controls",
+    "max_refunds_per_order": "approval-and-risk-controls",
+    "repeat_claim_max_refunds": "approval-and-risk-controls",
+    "repeat_claim_window_days": "approval-and-risk-controls",
+    "escalate_risk_flags": "approval-and-risk-controls",
+    "angry_requires_approval_if": "approval-and-risk-controls",
+    "high_value_threshold_inr": "approval-and-risk-controls",
+    "review_denials": "approval-and-risk-controls",
+    "max_extraction_retries": "approval-and-risk-controls",
+    "max_tool_calls": "approval-and-risk-controls",
+    "max_side_effect_tools": "approval-and-risk-controls",
+    "agent_timeout_seconds": "approval-and-risk-controls",
+    "min_retrieval_score": "approval-and-risk-controls",
+    "auto_resolve_confidence": "approval-and-risk-controls",
+    "duplicate_charge_window_minutes": "payments-policy",
+    "accepted_payment_methods": "payments-policy",
+    "duplicate_not_in_records": "payments-policy",
+    "refund_eta_business_days_min": "refund-policy",
+    "refund_eta_business_days_max": "refund-policy",
+    "gift_card_refund_eta": "refund-policy",
+    "cod_refund_methods": "refund-policy",
+    "return_window_days": "returns-policy",
+    "return_shipping_fee_inr": "returns-policy",
+    "return_condition": "returns-policy",
+    "non_returnable_categories": "returns-policy",
+    "default_warranty_months": "warranty-policy",
+    "wrong_item_window_days": "wrong-item-policy",
+    "wrong_item_remedies": "wrong-item-policy",
+    "wrong_item_pickup_fee_inr": "wrong-item-policy"
+  },
+  "archived_versions": {
+    "defective-items-policy@v1": {
+      "effective_from": "2025-04-01",
+      "effective_to": "2025-12-31",
+      "params": {
+        "defective_window_days": 7,
+        "defective_remedies": [
+          "FULL_REFUND",
+          "REPLACEMENT"
+        ]
+      }
+    }
+  },
+  "documents": [
+    {
+      "file": "account-and-privacy-policy.md",
+      "slug": "account-and-privacy-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "archive/defective-items-policy.v1.md",
+      "slug": "defective-items-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": false,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "cancellation-policy.md",
+      "slug": "cancellation-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "damaged-in-transit-policy.md",
+      "slug": "damaged-in-transit-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "defective-items-policy.md",
+      "slug": "defective-items-policy",
+      "version": 2,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "delivery-policy.md",
+      "slug": "delivery-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "grievance-and-escalation-policy.md",
+      "slug": "grievance-and-escalation-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "internal/approval-and-risk-controls.md",
+      "slug": "approval-and-risk-controls",
+      "version": 1,
+      "visibility": "internal",
+      "active": true,
+      "ingest_into_rag": false
+    },
+    {
+      "file": "payments-policy.md",
+      "slug": "payments-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "refund-policy.md",
+      "slug": "refund-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "returns-policy.md",
+      "slug": "returns-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "warranty-policy.md",
+      "slug": "warranty-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    },
+    {
+      "file": "wrong-item-policy.md",
+      "slug": "wrong-item-policy",
+      "version": 1,
+      "visibility": "customer",
+      "active": true,
+      "ingest_into_rag": true
+    }
+  ]
+}

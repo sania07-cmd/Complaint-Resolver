@@ -1,0 +1,6 @@
+ticket_id,customer_id,order_id,status,category,intent,created_at,closed_at,summary
+T-4001,CUST-0018,ORD-9993,RESOLVED,PRODUCT_DEFECTIVE,REFUND_REQUEST,2026-10-30T10:00:00+05:30,2026-10-30T18:00:00+05:30,Customer reports charger not charging; troubleshooting steps shared.
+T-4002,CUST-0018,ORD-9993,RESOLVED,PRODUCT_DEFECTIVE,REFUND_REQUEST,2026-11-02T10:00:00+05:30,2026-11-02T18:00:00+05:30,Customer reports charger not charging; troubleshooting steps shared.
+T-4101,CUST-0023,ORD-8901,RESOLVED,PRODUCT_DEFECTIVE,REPLACEMENT_REQUEST,2026-11-01T10:00:00+05:30,2026-11-01T16:00:00+05:30,Earlier contact; troubleshooting / tracking shared.
+T-4102,CUST-0023,ORD-8901,RESOLVED,PRODUCT_DEFECTIVE,REPLACEMENT_REQUEST,2026-11-03T10:00:00+05:30,2026-11-03T16:00:00+05:30,Earlier contact; troubleshooting / tracking shared.
+T-4103,CUST-0023,ORD-8902,RESOLVED,DELIVERY,DELIVERY_STATUS,2026-11-03T10:00:00+05:30,2026-11-03T16:00:00+05:30,Earlier contact; troubleshooting / tracking shared.

@@ -1,0 +1,42 @@
+# One command: docker compose up --build
+# Frontend http://localhost:5173 · API docs http://localhost:8000/docs
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: resolver
+      POSTGRES_PASSWORD: resolver
+      POSTGRES_DB: resolver
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resolver"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://resolver:resolver@db:5432/resolver
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      CASH_REFUND_EXECUTION: ${CASH_REFUND_EXECUTION:-APPROVAL}
+      AUTO_CASH_REFUND_CAP_INR: ${AUTO_CASH_REFUND_CAP_INR:-1000}
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
+    environment:
+      API_URL: http://api:8000
+    ports: ["5173:5173"]
+    volumes:
+      - ./frontend:/web
+      - webmodules:/web/node_modules
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  webmodules:

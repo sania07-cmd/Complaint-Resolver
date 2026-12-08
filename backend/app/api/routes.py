@@ -1,0 +1,184 @@
+"""HTTP API. Routers stay thin: they check roles and call services."""
+import csv
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.config import DATA_DIR, settings
+from app.db import get_db, one, rows
+from app.security import check_password, current_user, make_token, require_role
+from app.services import evaluation, pipeline
+from app.services.actions import execute
+from app.services.audit import record, verify_chain
+
+router = APIRouter(prefix="/api")
+STAFF = ("AGENT", "ADMIN")
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class TicketIn(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    order_id: str | None = None
+
+
+class RejectIn(BaseModel):
+    reason: str = Field(min_length=3)
+
+
+@router.get("/health")
+def health(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"ok": True, "now": settings.app_now, "cash_refund_execution": settings.cash_refund_execution}
+
+
+@router.get("/demo-accounts")
+def demo_accounts():
+    """Public list for the login screen (demo only)."""
+    seen, out = set(), []
+    for r in csv.DictReader((DATA_DIR / "store" / "demo_accounts.csv").open(encoding="utf-8")):
+        if r["email"] in seen:
+            continue
+        seen.add(r["email"])
+        out.append({"name": r["name"], "email": r["email"], "scenario": r["scenario"], "sample_message": r["sample_message"],
+                    "orders": r["orders"]})
+    staff = [{"name": "Rahul Verma (agent)", "email": "rahul@staff.example", "scenario": "Support agent · approves up to ₹25,000"},
+             {"name": "Meera (admin)", "email": "meera@staff.example", "scenario": "Admin · approves any amount · audit"}]
+    return {"customers": out, "staff": staff, "password": settings.demo_password}
+
+
+@router.post("/auth/login")
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    u = one(db, "SELECT * FROM users WHERE email=:e", e=body.email.strip().lower())
+    if not u or not check_password(body.password, u["password_hash"]):
+        raise HTTPException(401, "Wrong email or password")
+    user = {k: u[k] for k in ("user_id", "role", "first_name", "last_name", "email")}
+    return {"token": make_token(u), "user": user}
+
+
+@router.get("/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@router.get("/orders")
+def my_orders(user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
+    orders = rows(db, """SELECT o.order_id, o.status, o.total_amount_inr, o.payment_mode, o.placed_at, o.delivered_at,
+                         o.promised_by, s.status AS shipment_status, s.last_scan_location,
+                         (SELECT string_agg(name || CASE WHEN qty>1 THEN ' ×'||qty ELSE '' END, ', ' ORDER BY order_item_id)
+                            FROM order_items WHERE order_id=o.order_id) AS items
+                         FROM orders o LEFT JOIN shipments s USING (order_id)
+                         WHERE o.customer_id=:c ORDER BY o.placed_at DESC LIMIT 15""", c=user["user_id"])
+    return orders
+
+
+@router.post("/tickets")
+def create_ticket(body: TicketIn, user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
+    tid = pipeline.run(db, user, body.message, body.order_id)
+    return get_ticket(tid, user, db)
+
+
+@router.get("/tickets")
+def list_tickets(status: str | None = None, user=Depends(current_user), db: Session = Depends(get_db)):
+    where, params = [], {}
+    if user["role"] == "CUSTOMER":
+        where.append("t.customer_id=:c"); params["c"] = user["user_id"]
+    if status:
+        where.append("t.status = ANY(:st)"); params["st"] = status.split(",")
+    sql = f"""SELECT t.ticket_id, t.customer_id, u.first_name || ' ' || u.last_name AS customer, t.order_id, t.status,
+              t.outcome, t.decision_rule, t.approver_role, t.execution, t.message, t.created_at,
+              t.analysis->>'category' AS category, t.analysis->>'priority' AS priority,
+              (t.decision->>'amount')::int AS amount, t.decision->>'action' AS action
+              FROM tickets t JOIN users u ON u.user_id=t.customer_id
+              {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY t.created_at DESC, t.ticket_id DESC LIMIT 100"""
+    return rows(db, sql, **params)
+
+
+@router.get("/tickets/{tid}")
+def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_db)):
+    t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t", t=tid)
+    if not t or (user["role"] == "CUSTOMER" and t["customer_id"] != user["user_id"]):
+        raise HTTPException(404, "Ticket not found")   # 404, not 403: don't reveal it exists
+    t["messages"] = rows(db, "SELECT sender, body, created_at FROM messages WHERE ticket_id=:t ORDER BY id", t=tid)
+    t["actions"] = rows(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t ORDER BY id", t=tid)
+    if user["role"] == "CUSTOMER":   # internal analysis stays with staff
+        t.pop("analysis", None)
+        if t.get("decision"):
+            t["decision"] = {k: t["decision"][k] for k in ("outcome", "action", "amount")}
+    return t
+
+
+def _pending_action(db: Session, tid: str) -> dict:
+    a = one(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t AND status IN ('PROPOSED','QUEUED') ORDER BY id DESC LIMIT 1", t=tid)
+    return a
+
+
+@router.post("/tickets/{tid}/approve")
+def approve(tid: str, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t FOR UPDATE", t=tid)
+    if not t or t["status"] != "PENDING_APPROVAL":
+        raise HTTPException(409, "Ticket is not waiting for approval")
+    a = _pending_action(db, tid)
+    amount = a["amount_inr"] if a else 0
+    if user["role"] == "AGENT" and amount > 25000:
+        raise HTTPException(403, "Above the agent limit of ₹25,000: needs an admin")
+    actor = f"{user['role'].lower()}:{user['first_name']}"
+    result = {"executed": False, "why": "nothing to execute (denial confirmed)"}
+    if a:
+        result = execute(db, a["id"], actor)
+    msg = (f"Update on {tid}: your request has been approved by our team." +
+           (f" Refund {result['refund_id']} for ₹{amount:,} is being processed." if result.get("refund_id") else "") +
+           (" Your replacement and free pickup are booked." if a and a["action_type"] == "REPLACEMENT" else ""))
+    if not a and t["decision"] and str(t["decision"].get("action", "")).startswith("DENY"):
+        msg = f"Update on {tid}: after review, we've confirmed this request isn't eligible under our policy. We're sorry."
+    db.execute(text("""UPDATE tickets SET status='RESOLVED', assigned_to=:u, updated_at=:now,
+                       execution = CASE WHEN :ex THEN 'APPROVED_AND_EXECUTED' ELSE 'APPROVED' END WHERE ticket_id=:t"""),
+               {"u": user["user_id"], "now": settings.app_now, "t": tid, "ex": bool(result.get("executed"))})
+    db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'AGENT',:b,:now)"),
+               {"t": tid, "b": msg, "now": settings.app_now})
+    record(db, actor, tid, "AGENT_APPROVED", {"result": result})
+    db.commit()
+    return {"ok": True, "result": result}
+
+
+@router.post("/tickets/{tid}/reject")
+def reject(tid: str, body: RejectIn, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t FOR UPDATE", t=tid)
+    if not t or t["status"] != "PENDING_APPROVAL":
+        raise HTTPException(409, "Ticket is not waiting for approval")
+    actor = f"{user['role'].lower()}:{user['first_name']}"
+    db.execute(text("UPDATE proposed_actions SET status='REJECTED', decided_by=:u, decided_at=now() WHERE ticket_id=:t AND status IN ('PROPOSED','QUEUED')"),
+               {"u": actor, "t": tid})
+    db.execute(text("UPDATE tickets SET status='ESCALATED', assigned_to=:u, updated_at=:now WHERE ticket_id=:t"),
+               {"u": user["user_id"], "now": settings.app_now, "t": tid})
+    record(db, actor, tid, "AGENT_REJECTED", {"reason": body.reason})
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/eval/scenarios")
+def eval_scenarios(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    return evaluation.scenarios(db)
+
+
+@router.get("/eval/classifier")
+def eval_classifier(user=Depends(require_role(*STAFF))):
+    return evaluation.classifier()
+
+
+@router.get("/audit")
+def audit(ticket_id: str | None = None, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    q = "SELECT id, ts, actor, ticket_id, event, payload, left(hash, 12) AS hash FROM audit_log"
+    if ticket_id:
+        return rows(db, q + " WHERE ticket_id=:t ORDER BY id", t=ticket_id)
+    return rows(db, q + " ORDER BY id DESC LIMIT 40")
+
+
+@router.get("/audit/verify")
+def audit_verify(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    return verify_chain(db)
