@@ -12,6 +12,8 @@ from app.config import DATA_DIR
 
 @dataclass(frozen=True)
 class Params:
+    """Typed policy thresholds consumed by eligibility and decision rules."""
+
     defective_window_days: int
     damage_report_window_hours: int
     damage_photo_required_above_inr: int
@@ -35,6 +37,7 @@ class Params:
 
 @lru_cache
 def load_params() -> Params:
+    """Load active policy parameters once, converting JSON lists to immutable tuples."""
     raw = json.loads((DATA_DIR / "policy_kb" / "policy_params.json").read_text())["active_params"]
     fields = Params.__dataclass_fields__
     kw = {}

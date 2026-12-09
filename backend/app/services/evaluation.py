@@ -23,6 +23,7 @@ EVAL = DATA_DIR / "eval"
 
 
 def _gold_extraction(s: dict) -> Extraction:
+    """Build the expected structured interpretation for one frozen evaluation case."""
     return Extraction(
         intent=s["expected_intent"], category=s["expected_category"], sentiment=s["expected_sentiment"],
         risk_flags=[f for f in s["expected_risk_flags"].split("|") if f],
@@ -31,6 +32,7 @@ def _gold_extraction(s: dict) -> Extraction:
 
 
 def run_one(db: Session, s: dict, review_denials: bool | None = None) -> dict:
+    """Run one gold-labeled scenario through facts and decisions, optionally disabling denial review."""
     p = load_params()
     if review_denials is not None:
         from dataclasses import replace
@@ -45,6 +47,7 @@ def run_one(db: Session, s: dict, review_denials: bool | None = None) -> dict:
 
 
 def scenarios(db: Session) -> dict:
+    """Replay all frozen decision scenarios against the golden schema and aggregate checks."""
     data = list(csv.DictReader((EVAL / "scenarios.csv").open(encoding="utf-8")))
     out, totals = [], Counter()
     db.execute(text("SET LOCAL search_path TO golden, public"))   # frozen seed copy; rolled back below
@@ -59,6 +62,7 @@ def scenarios(db: Session) -> dict:
 
 
 def _run_all(db: Session, data: list[dict], out: list, totals: Counter) -> None:
+    """Append each scenario's expected/actual comparison and increment per-check totals."""
     for s in data:
         d = run_one(db, s)
         d_off = run_one(db, s, review_denials=False)
@@ -83,6 +87,7 @@ def _run_all(db: Session, data: list[dict], out: list, totals: Counter) -> None:
 
 
 def classifier() -> dict:
+    """Score baseline intent, category, sentiment, priority, risk, and injection labels."""
     data = list(csv.DictReader((EVAL / "complaints.csv").open(encoding="utf-8")))
     fields = ["intent", "category", "sentiment", "priority"]
     res = {}

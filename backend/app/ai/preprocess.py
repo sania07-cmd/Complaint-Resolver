@@ -14,6 +14,7 @@ INJECTION = re.compile(
 
 
 def _luhn(digits: str) -> bool:
+    """Validate a numeric card candidate with the Luhn checksum."""
     total, alt = 0, False
     for d in reversed(digits):
         n = int(d)
@@ -24,7 +25,9 @@ def _luhn(digits: str) -> bool:
 
 
 def mask_pii(text: str) -> str:
+    """Mask valid card numbers, phone numbers, and email addresses in complaint text."""
     def card(m):
+        """Mask a card only when its digits pass the Luhn checksum."""
         digits = re.sub(r"\D", "", m.group())
         return f"[CARD-XXXX-{digits[-4:]}]" if _luhn(digits) else m.group()
     text = CARD.sub(card, text)
@@ -33,6 +36,7 @@ def mask_pii(text: str) -> str:
 
 
 def preprocess(raw: str) -> dict:
+    """Normalize, sanitize, cap, and redact input while reporting key preprocessing flags."""
     text = unicodedata.normalize("NFKC", raw)
     text = "".join(c for c in text if c.isprintable() or c in "\n\t")
     text = re.sub(r"[ \t]+", " ", text).strip()

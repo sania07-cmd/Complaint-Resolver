@@ -13,6 +13,8 @@ ELIGIBLE, INELIGIBLE, INFO, NEEDS_HUMAN = "ELIGIBLE", "INELIGIBLE", "INFO", "NEE
 
 @dataclass
 class RuleResult:
+    """Result of evaluating eligibility rules, including action details and explanations."""
+
     rule: str | None
     status: str                    # ELIGIBLE | INELIGIBLE | INFO | NEEDS_HUMAN
     action: str = "NONE"           # REFUND, REPLACEMENT, DENY, DENY+WARRANTY_GUIDANCE, VOUCHER, ...
@@ -25,7 +27,7 @@ class RuleResult:
 
 
 def refund_method(order: OrderFacts) -> str:
-    """R15: original method; COD -> bank transfer or store credit; gift card -> gift card."""
+    """Apply R15 to choose the supported refund destination for an order."""
     methods = {p.method for p in order.captured}
     if order.payment_mode == "COD" or methods == {"COD"}:
         return "BANK_TRANSFER|STORE_CREDIT"
@@ -35,6 +37,7 @@ def refund_method(order: OrderFacts) -> str:
 
 
 def _pick_item(order: OrderFacts, ex: Extraction) -> Item | None:
+    """Resolve the extracted item name, or infer an item only for single-item orders."""
     if ex.target_item:
         t = ex.target_item.lower()
         for it in order.items:
@@ -59,6 +62,7 @@ def _item_amount(order: OrderFacts, item: Item, ex: Extraction) -> tuple[int, li
 
 
 def _live_refund(order: OrderFacts, item: Item | None) -> bool:
+    """Check for an active refund at order level or for the selected item."""
     for r in order.refunds:
         if r.status in LIVE_REFUND and (r.order_item_id is None or item is None or r.order_item_id == item.order_item_id):
             return True
@@ -66,6 +70,7 @@ def _live_refund(order: OrderFacts, item: Item | None) -> bool:
 
 
 def evaluate(ex: Extraction, order: OrderFacts, p: Params, now: datetime) -> RuleResult:
+    """Evaluate the category-specific policy rules without performing database I/O."""
     cat = ex.category
     item = _pick_item(order, ex)
 

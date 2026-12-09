@@ -19,10 +19,12 @@ METHOD_TEXT = {
 
 
 def _rs(n: int) -> str:
+    """Format an integer amount in rupees using Indian-style digit grouping."""
     return f"₹{n:,}"
 
 
 def draft(name: str, d: dict, execution: str, citations: list[dict], ticket_id: str) -> str:
+    """Render a customer response from decided facts, execution state, and optional policy citation."""
     cite = f" [{citations[0]['id']}]" if citations else ""
     hi = f"Hi {name},"
     o, a = d["outcome"], d["action"]

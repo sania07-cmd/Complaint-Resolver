@@ -25,6 +25,7 @@ STATUS = {"AUTO_RESOLVE": "RESOLVED", "PENDING_APPROVAL": "PENDING_APPROVAL", "E
 
 
 def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
+    """Create and resolve a complaint ticket, persisting each analysis and action stage."""
     p, now = load_params(), settings.app_now
     cid = user["user_id"]
 
@@ -98,5 +99,6 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
 
 
 def _j(o) -> str:
+    """Encode structured values as JSON while stringifying date and datetime objects."""
     import json
     return json.dumps(o, default=str)

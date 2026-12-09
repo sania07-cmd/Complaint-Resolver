@@ -18,28 +18,35 @@ STAFF = ("AGENT", "ADMIN")
 
 
 class LoginIn(BaseModel):
+    """Credentials submitted to the login endpoint."""
+
     email: str
     password: str
 
 
 class TicketIn(BaseModel):
+    """Complaint text and optional customer-selected order identifier."""
+
     message: str = Field(min_length=1, max_length=4000)
     order_id: str | None = None
 
 
 class RejectIn(BaseModel):
+    """Required explanation attached to a staff rejection."""
+
     reason: str = Field(min_length=3)
 
 
 @router.get("/health")
 def health(db: Session = Depends(get_db)):
+    """Check database connectivity and expose the fixed demo clock and refund mode."""
     db.execute(text("SELECT 1"))
     return {"ok": True, "now": settings.app_now, "cash_refund_execution": settings.cash_refund_execution}
 
 
 @router.get("/demo-accounts")
 def demo_accounts():
-    """Public list for the login screen (demo only)."""
+    """Return unique demo customer accounts, staff shortcuts, and the shared demo password."""
     seen, out = set(), []
     for r in csv.DictReader((DATA_DIR / "store" / "demo_accounts.csv").open(encoding="utf-8")):
         if r["email"] in seen:
@@ -54,6 +61,7 @@ def demo_accounts():
 
 @router.post("/auth/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
+    """Authenticate by email/password and return a signed token with public user details."""
     u = one(db, "SELECT * FROM users WHERE email=:e", e=body.email.strip().lower())
     if not u or not check_password(body.password, u["password_hash"]):
         raise HTTPException(401, "Wrong email or password")
@@ -63,11 +71,13 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 
 @router.get("/me")
 def me(user=Depends(current_user)):
+    """Return the public account details for the bearer token's authenticated user."""
     return user
 
 
 @router.get("/orders")
 def my_orders(user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
+    """List the signed-in customer's recent orders and concise shipment/item summaries."""
     orders = rows(db, """SELECT o.order_id, o.status, o.total_amount_inr, o.payment_mode, o.placed_at, o.delivered_at,
                          o.promised_by, s.status AS shipment_status, s.last_scan_location,
                          (SELECT string_agg(name || CASE WHEN qty>1 THEN ' ×'||qty ELSE '' END, ', ' ORDER BY order_item_id)
@@ -79,12 +89,14 @@ def my_orders(user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_
 
 @router.post("/tickets")
 def create_ticket(body: TicketIn, user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
+    """Run the complaint pipeline for a customer and return the resulting ticket details."""
     tid = pipeline.run(db, user, body.message, body.order_id)
     return get_ticket(tid, user, db)
 
 
 @router.get("/tickets")
 def list_tickets(status: str | None = None, user=Depends(current_user), db: Session = Depends(get_db)):
+    """List matching tickets, restricting customer accounts to their own records."""
     where, params = [], {}
     if user["role"] == "CUSTOMER":
         where.append("t.customer_id=:c"); params["c"] = user["user_id"]
@@ -101,6 +113,7 @@ def list_tickets(status: str | None = None, user=Depends(current_user), db: Sess
 
 @router.get("/tickets/{tid}")
 def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_db)):
+    """Load a ticket and related activity while hiding private analysis from customers."""
     t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t", t=tid)
     if not t or (user["role"] == "CUSTOMER" and t["customer_id"] != user["user_id"]):
         raise HTTPException(404, "Ticket not found")   # 404, not 403: don't reveal it exists
@@ -114,12 +127,14 @@ def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_d
 
 
 def _pending_action(db: Session, tid: str) -> dict:
+    """Find the newest action awaiting a staff decision for the specified ticket."""
     a = one(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t AND status IN ('PROPOSED','QUEUED') ORDER BY id DESC LIMIT 1", t=tid)
     return a
 
 
 @router.post("/tickets/{tid}/approve")
 def approve(tid: str, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Approve a pending ticket, enforce agent limits, execute its action, and audit the result."""
     t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t FOR UPDATE", t=tid)
     if not t or t["status"] != "PENDING_APPROVAL":
         raise HTTPException(409, "Ticket is not waiting for approval")
@@ -148,6 +163,7 @@ def approve(tid: str, user=Depends(require_role(*STAFF)), db: Session = Depends(
 
 @router.post("/tickets/{tid}/reject")
 def reject(tid: str, body: RejectIn, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Reject a pending action, escalate its ticket, and record the reason in the audit log."""
     t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t FOR UPDATE", t=tid)
     if not t or t["status"] != "PENDING_APPROVAL":
         raise HTTPException(409, "Ticket is not waiting for approval")
@@ -163,16 +179,19 @@ def reject(tid: str, body: RejectIn, user=Depends(require_role(*STAFF)), db: Ses
 
 @router.get("/eval/scenarios")
 def eval_scenarios(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Return the staff-only decision-scenario replay and per-check results."""
     return evaluation.scenarios(db)
 
 
 @router.get("/eval/classifier")
 def eval_classifier(user=Depends(require_role(*STAFF))):
+    """Return staff-only classifier metrics for the labeled complaint dataset."""
     return evaluation.classifier()
 
 
 @router.get("/audit")
 def audit(ticket_id: str | None = None, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Return recent audit events, optionally filtered to one ticket."""
     q = "SELECT id, ts, actor, ticket_id, event, payload, left(hash, 12) AS hash FROM audit_log"
     if ticket_id:
         return rows(db, q + " WHERE ticket_id=:t ORDER BY id", t=ticket_id)
@@ -181,4 +200,5 @@ def audit(ticket_id: str | None = None, user=Depends(require_role(*STAFF)), db: 
 
 @router.get("/audit/verify")
 def audit_verify(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Verify every hash-chain link and return the integrity result to staff."""
     return verify_chain(db)

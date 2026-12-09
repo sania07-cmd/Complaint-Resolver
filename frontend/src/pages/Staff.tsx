@@ -1,3 +1,4 @@
+/** Staff ticket queue and detail views for reviewing decisions and pending actions. */
 import { useEffect, useMemo, useState } from "react";
 import { api, day, post, rs, type Ticket, type TicketRow, type User } from "../api";
 import type { Go } from "../App";
@@ -11,6 +12,7 @@ const TABS = [
 ];
 
 /* ---------- queue ---------- */
+/** Load staff-visible tickets and provide status, text, and age-order filtering. */
 export function Queue({ go }: { go: Go }) {
   const [all, setAll] = useState<TicketRow[] | null>(null);
   const [tab, setTab] = useState("PENDING_APPROVAL");
@@ -18,7 +20,9 @@ export function Queue({ go }: { go: Go }) {
   const [oldest, setOldest] = useState(true);
   useEffect(() => { api<TicketRow[]>("/tickets").then(setAll); }, []);
 
+  /** Count tickets in one status tab, with an empty key representing the full queue. */
   const count = (k: string) => (all ?? []).filter((r) => !k || r.status === k).length;
+  // Search across ticket/customer/order/category text, then sort the filtered copy by age.
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const r = (all ?? []).filter((x) => (!tab || x.status === tab)
@@ -61,11 +65,13 @@ export function Queue({ go }: { go: Go }) {
 }
 
 /* ---------- ticket detail: customer | decision | action ---------- */
+/** Show the ticket evidence and decision trace, then allow an authorized staff action. */
 export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }) {
   const [t, setT] = useState<Ticket | null>(null);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Refresh the selected ticket from the API after initial load or an action. */
   const load = () => api<Ticket>(`/tickets/${id}`).then(setT);
   useEffect(() => { setMsg(null); setNote(""); load().catch((x) => setMsg({ ok: false, text: x.message })); }, [id]);
 
@@ -79,6 +85,7 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
   const overLimit = user.role === "AGENT" && amount > 25000;
   const isPending = t.status === "PENDING_APPROVAL";
 
+  /** Approve or reject the pending action and refresh the ticket after the server responds. */
   async function act(kind: "approve" | "reject") {
     setBusy(true); setMsg(null);
     try {

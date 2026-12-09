@@ -10,10 +10,12 @@ from app.domain.facts import Extraction
 
 
 def _has(t: str, *words: str) -> bool:
+    """Return whether any supplied regular-expression pattern matches the normalized text."""
     return any(re.search(w, t) for w in words)
 
 
 def partial_qty(text: str) -> int | None:
+    """Recognize common phrases requesting one unit from a multi-unit order."""
     t = text.lower()
     if re.search(r"\bone of (the )?(two|2|three|3|both)\b", t) or re.search(r"\b(1|one) (mug|item|piece|bottle) (came|arrived|is)", t):
         return 1
@@ -21,6 +23,7 @@ def partial_qty(text: str) -> int | None:
 
 
 def extract(text: str, injection: bool = False) -> Extraction:
+    """Map complaint text to the pipeline's structured baseline labels and risk flags."""
     t = text.lower()
     flags: list[str] = []
     if _has(t, r"consumer (court|forum|helpline)", r"legal (notice|action)", r"\blawyer\b", r"\bfir\b", r"\bpolice\b", r"consumer protection act"):

@@ -15,6 +15,8 @@ CASH_ACTIONS = {"REFUND", "REFUND+VOUCHER"}
 
 @dataclass
 class Decision:
+    """Outcome plus its chosen action and ordered trace of evaluated gates."""
+
     outcome: str
     rule_fired: str | None
     action: str = "NONE"
@@ -27,21 +29,26 @@ class Decision:
     trace: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        """Serialize this decision, including nested trace and reason fields."""
         return asdict(self)
 
 
 def _approver(amount: int, p: Params) -> str:
+    """Select the minimum approver role permitted for a proposed refund amount."""
     return "ADMIN" if amount > p.agent_approval_cap_inr else "AGENT"
 
 
 def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None, p: Params, now: datetime) -> Decision:
+    """Apply ordered safety and eligibility gates, returning at the first deciding condition."""
     trace: list[dict] = []
 
     def gate(name: str, rule: str, fired: bool, note: str = "") -> bool:
+        """Append one gate result to the user-visible trace and return its fired state."""
         trace.append({"gate": name, "rule": rule, "fired": fired, "note": note})
         return fired
 
     def esc(rule: str | None, reasons: list[str], rr: RuleResult | None = None) -> Decision:
+        """Build a human-escalation result while retaining the gates evaluated so far."""
         return Decision(ESCALATE, rule, rule_result=NEEDS_HUMAN, reasons=reasons, trace=trace)
 
     # 1 · R22 system error

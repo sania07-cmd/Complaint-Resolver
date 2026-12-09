@@ -1,6 +1,8 @@
+/** Reusable visual components and display helpers shared across application pages. */
 import { useEffect, useState, type ReactNode } from "react";
 import type { Citation, TraceStep } from "./api";
 
+/** Render the selected inline SVG path without loading external image assets. */
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
     chevron: <path d="m8 10 4 4 4-4" />,
@@ -22,10 +24,12 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
+/** Wrap content in the shared badge style for a semantic visual tone. */
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
   return <span className={`badge ${tone}`}>{children}</span>;
 }
 
+/** Render a consistently styled button with optional icon and click behavior. */
 export function Button({ children, kind = "primary", icon, disabled, onClick, className = "", type = "button" }:
   { children: ReactNode; kind?: string; icon?: string; disabled?: boolean; onClick?: () => void; className?: string; type?: "button" | "submit" }) {
   return <button type={type} className={`button ${kind} ${className}`} disabled={disabled} onClick={onClick}>{icon && <Icon name={icon} size={17} />}{children}</button>;
@@ -39,6 +43,7 @@ const LABEL: Record<string, string> = {
 const TONE: Record<string, string> = {
   RESOLVED: "green", AUTO_RESOLVE: "green", PENDING_APPROVAL: "amber", ESCALATED: "neutral", ESCALATE: "neutral",
 };
+/** Map a workflow status to its human-readable label and associated tone. */
 export function StatusBadge({ status, dot = false }: { status: string | null; dot?: boolean }) {
   if (!status) return null;
   return <Badge tone={TONE[status] ?? "neutral"}>{dot && <span className="status-dot" />}{LABEL[status] ?? status}</Badge>;
@@ -46,6 +51,7 @@ export function StatusBadge({ status, dot = false }: { status: string | null; do
 
 /* Tiny safe markdown renderer: **bold**, *italic*, `code`, "- " bullets, "1." lists, "#" headings.
    Builds React nodes only (no innerHTML), so policy text cannot inject markup. */
+/** Convert supported inline markdown markers into safe React text and elements. */
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
   const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)/g;
@@ -62,13 +68,16 @@ function inline(text: string): ReactNode[] {
   return out;
 }
 
+/** Render a small safe markdown subset, using React nodes rather than HTML injection. */
 export function Markdown({ text, inlineOnly = false, className = "" }: { text: string; inlineOnly?: boolean; className?: string }) {
   const lines = (text ?? "").split(/\r?\n/);
   if (inlineOnly)
     return <span className={`md ${className}`}>{lines.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</span>;
   const blocks: ReactNode[] = [];
   let para: string[] = [], list: string[] = [], ordered = false;
+  /** Emit buffered paragraph lines before the parser switches to another block type. */
   const flushPara = () => { if (para.length) blocks.push(<p key={blocks.length}>{para.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</p>); para = []; };
+  /** Emit buffered bullet or numbered list items as the corresponding semantic list. */
   const flushList = () => {
     if (!list.length) return;
     const items = list.map((l, i) => <li key={i}>{inline(l)}</li>);
@@ -87,6 +96,7 @@ export function Markdown({ text, inlineOnly = false, className = "" }: { text: s
 }
 
 
+/** Read, apply, and persist the selected light/dark theme when storage is available. */
 export function ThemeSelect() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem("resolveiq-theme") || "light"; } catch { return "light"; } });
   useEffect(() => {
@@ -100,6 +110,7 @@ export function ThemeSelect() {
   </label>;
 }
 
+/** Render expandable policy citations, with the first citation optionally open by default. */
 export function Citations({ items, firstOpen = true }: { items: Citation[]; firstOpen?: boolean }) {
   const [open, setOpen] = useState(firstOpen ? 0 : -1);
   return <>{items.map((c, i) => (
@@ -112,13 +123,16 @@ export function Citations({ items, firstOpen = true }: { items: Citation[]; firs
   ))}</>;
 }
 
+/** Show the four-step customer-facing progress indicator up to ``current``. */
 export function Progress({ current = 2 }: { current?: number }) {
   const steps = ["Received", "Understood", "Decided", "Done"];
   return <div className="progress">{steps.map((s, i) => <div className={`progress-step ${i <= current ? "active" : ""}`} key={s}><span className="dot" /><span>{s}</span>{i < steps.length - 1 && <i />}</div>)}</div>;
 }
+/** Translate a ticket status into the corresponding zero-based progress step. */
 export const progressFor = (status: string) => (status === "RESOLVED" || status === "CLOSED" ? 3 : status === "ANALYZING" || status === "OPEN" ? 1 : 2);
 
 /* One row of the rule trace. Rows that decided get the purple "decided here" badge. */
+/** Display ordered decision gates and visually identify the gate that chose the outcome. */
 export function Trace({ steps }: { steps: TraceStep[] }) {
   return <div className="rules">{steps.map((s, i) => {
     const eval_ = s.gate.startsWith("Rules evaluated");
@@ -133,12 +147,18 @@ export function Trace({ steps }: { steps: TraceStep[] }) {
 
 /* The demo store runs on a fixed clock; ages are measured against the server clock, not the browser's. */
 let clockOffset = 0;
+/** Synchronize local age calculations with the server's reported clock. */
 export const syncClock = (serverNowIso: string) => { clockOffset = new Date(serverNowIso).getTime() - Date.now(); };
+/** Return the current browser time shifted to the server's demo clock. */
 const nowMs = () => Date.now() + clockOffset;
+/** Format elapsed time since an ISO timestamp as minutes, hours, or days. */
 export const age = (iso: string) => {
   const m = Math.max(0, Math.round((nowMs() - new Date(iso).getTime()) / 60000));
   return m < 60 ? `${m || 1}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
+/** Choose an SLA color based on elapsed hours from the supplied timestamp. */
 export const slaTone = (iso: string) => { const h = (nowMs() - new Date(iso).getTime()) / 3600000; return h < 4 ? "grey" : h < 24 ? "amber" : "red"; };
+/** Derive up to two uppercase initials after removing any parenthetical suffix. */
 export const initials = (name: string) => name.replace(/\(.*\)/, "").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+/** Convert an optional underscore-separated code into lowercase display text. */
 export const human = (s: string | null | undefined) => (s ? s.toLowerCase().replace(/_/g, " ") : "");

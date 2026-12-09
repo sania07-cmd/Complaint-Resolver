@@ -14,6 +14,8 @@ LIVE_REFUND = ("PROPOSED", "APPROVED", "PROCESSING", "COMPLETED")
 
 @dataclass(frozen=True)
 class Item:
+    """Immutable product-line facts required to evaluate a requested resolution."""
+
     order_item_id: str
     name: str
     category: str
@@ -26,6 +28,8 @@ class Item:
 
 @dataclass(frozen=True)
 class Payment:
+    """Immutable payment record used to establish captured amounts and methods."""
+
     method: str
     amount: int
     status: str
@@ -34,6 +38,8 @@ class Payment:
 
 @dataclass(frozen=True)
 class Refund:
+    """Immutable existing-refund facts used to prevent duplicate resolutions."""
+
     amount: int
     status: str
     order_item_id: str | None
@@ -42,6 +48,8 @@ class Refund:
 
 @dataclass(frozen=True)
 class Shipment:
+    """Immutable shipment status and scan facts used by delivery rules."""
+
     status: str
     promised_by: date
     last_scan_at: datetime | None
@@ -50,6 +58,8 @@ class Shipment:
 
 @dataclass(frozen=True)
 class OrderFacts:
+    """Database-independent snapshot of the order and its related records."""
+
     order_id: str
     customer_id: str
     status: str
@@ -66,15 +76,19 @@ class OrderFacts:
 
     @property
     def captured(self) -> list[Payment]:
+        """Return only payments successfully captured for this order."""
         return [p for p in self.payments if p.status == "CAPTURED"]
 
     @property
     def paid(self) -> int:
+        """Sum captured payment amounts, excluding failed or pending attempts."""
         return sum(p.amount for p in self.captured)
 
 
 @dataclass(frozen=True)
 class CustomerFacts:
+    """Customer-level counts consulted by repeat-claim decision gates."""
+
     customer_id: str
     refunds_in_window: int          # refunds in the last repeat_claim_window_days
     prior_tickets_on_order: int = 0
@@ -82,7 +96,7 @@ class CustomerFacts:
 
 @dataclass
 class Extraction:
-    """What the LLM (or, in this demo, the keyword baseline) understood."""
+    """Structured complaint interpretation supplied by the LLM or keyword baseline."""
     intent: str
     category: str
     sentiment: str = "NEUTRAL"
@@ -97,6 +111,7 @@ class Extraction:
 
 
 def load_order(db: Session, order_id: str) -> OrderFacts | None:
+    """Load an order and its line items, payments, shipment, refunds, and voucher state."""
     o = one(db, "SELECT * FROM orders WHERE order_id=:o", o=order_id)
     if not o:
         return None
@@ -122,6 +137,7 @@ def load_order(db: Session, order_id: str) -> OrderFacts | None:
 
 
 def load_customer(db: Session, customer_id: str, order_id: str | None, now: datetime, window_days: int) -> CustomerFacts:
+    """Count active recent refunds and prior tickets for the requested order."""
     since = now - timedelta(days=window_days)
     n = one(db, """SELECT count(*) AS n FROM refunds r JOIN orders o USING (order_id)
                    WHERE o.customer_id=:c AND r.created_at >= :since
