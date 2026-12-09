@@ -4,6 +4,19 @@ A working slice of the real stack: **FastAPI + PostgreSQL 16 (pgvector) + React/
 
 **Guiding rule:** the LLM understands and drafts, retrieval grounds, Python decides and executes.
 
+## Datasets
+
+ResolveIQ uses four datasets. None contains real customers. The shape and statistics come from public sources, and the rows are generated or hand-written.
+
+| Dataset | Location | What it contains |
+|---|---|---|
+| Policy knowledge base | `backend/data/policy_kb/` | The store's written rules: 11 customer policy documents (returns, refunds, delivery, defects and so on) split into 69 searchable sections. It also has an internal document of approval limits that is never shown to customers, and an archived older defect policy so old orders are judged by the rules in force then |
+| Store database | `backend/data/store/` | The pretend shop's records: 65 users, 113 products, 552 orders with 642 items, 570 payments, 552 shipments, 37 refunds and 5 earlier tickets. Complaints are checked against these records |
+| Complaint set | `backend/data/eval/complaints.csv` | 247 hand-written customer messages, each labelled with intent, category, sentiment, priority and risk flags. It includes Hinglish, typos, sarcasm and prompt-injection attempts. It tests whether the system understands a message |
+| Scenario set | `backend/data/eval/scenarios.csv` | 78 complete cases, each pairing a message and an order with the exact outcome, action, amount and rule expected. It tests whether the system acts correctly |
+
+All data is synthetic or hand-written, so results may be better than on real traffic.
+
 ## What works today
 
 | Area | Status |
@@ -105,6 +118,6 @@ docker-compose.yml         db (pgvector) · api · web
 - The pipeline runs synchronously in the request; the full build moves it to a background job with live updates.
 - Replacement orders and return pickups are simulated (recorded, not shipped).
 
-
 ## Design
+
 The UI follows the Figma Make prototype (top navigation, numbered steps, progress tracker, three-panel ticket review) and is wired to the live API. Light and dark themes are in the header. Photo upload and the Telegram channel are previews only; voice uses the browser speech API (Chrome or Edge); Settings is read-only.
