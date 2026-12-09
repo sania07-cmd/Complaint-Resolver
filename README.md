@@ -17,6 +17,83 @@ ResolveIQ uses four datasets. None contains real customers. The shape and statis
 
 All data is synthetic or hand-written, so results may be better than on real traffic.
 
+### Examples from each dataset
+
+**1. Policy knowledge base.** Each policy file has machine-readable front-matter followed by readable, numbered sections. Each section becomes one searchable row.
+
+```yaml
+slug: delivery-policy
+category: DELIVERY
+version: 1
+effective_from: 2026-01-01
+related_rules: [R9, R10]
+params:
+  delay_voucher_threshold_days: 3
+  delay_voucher_amount_inr: 100
+  lost_package_threshold_days: 7
+```
+
+The numbers in `params` are the numbers the rule code reads, so the policy text and the code cannot drift apart. A section of that policy reads:
+
+| How late | What you get |
+|---|---|
+| 1 to 2 days late | An apology and updated tracking. No compensation |
+| 3 or more days late | A ₹100 voucher, once per order |
+| 7 or more days late with no tracking update | Treated as lost: full refund or free reshipment |
+
+`policies/archive/defective-items-policy.v1.md` is an older version (7-day defect window, orders placed 1 Apr to 31 Dec 2025). The current version allows 10 days. Retrieval picks the version in force on the order date.
+
+`policies/internal/approval-and-risk-controls.md` holds the approval limits. It is not loaded into the search index and is never quoted to customers.
+
+**2. Store database.**
+
+```
+order_id: ORD-1001   customer_id: CUST-0030   status: DELIVERED
+payment_mode: PREPAID   total_amount_inr: 699
+promised_by: 2026-06-12   delivered_at: 2026-06-12
+```
+
+```
+PRD-001 · White Hanging Heart T-light Holder · HOME_DECOR · ₹1,199 · warranty 0 months
+```
+
+**3. Complaint set.** This set tests whether the system **understands** the message.
+
+| id | text | intent | category | sentiment | priority |
+|---|---|---|---|---|---|
+| CMP-0001 | One earbud stopped working after 5 days. This is so disappointing. I want my money back. | REFUND_REQUEST | PRODUCT_DEFECTIVE | NEGATIVE | MEDIUM |
+| CMP-0008 | bhai power bank charge hi nahi ho raha, 2 din hue hai. refund chahiye | REFUND_REQUEST | PRODUCT_DEFECTIVE | NEGATIVE | MEDIUM |
+
+The set includes Hinglish (14), Indian English (12), typos (21), sarcasm (7) and prompt-injection attempts (6). Messages were written by hand, with no rows copied from public datasets.
+
+**4. Scenario set.** This set tests whether the system **acts correctly** against the store database and policy.
+
+| scenario | message | expected outcome | action | amount | rule |
+|---|---|---|---|---|---|
+| E2E-001 | One earbud stopped working after 5 days... | AUTO_RESOLVE | REFUND | ₹2,499 | R1 (ELIGIBLE) |
+| E2E-041 | Refund for my jeans please. | AUTO_RESOLVE | STATUS_UPDATE | ₹0 | R11 (INFO, already refunded) |
+
+32 cases auto-resolve, 23 go to approval and 23 escalate. Every rule R1 to R22 appears in at least 3 scenarios.
+
+### Sources and what was borrowed
+
+| Source | Used for | How |
+|---|---|---|
+| Olist Brazilian E-Commerce (CC BY-NC-SA 4.0) | Late-delivery rate, days-late distribution, lost-parcel share, items per order, category mix | Aggregate statistics only. No rows copied |
+| UCI Online Retail II (CC BY 4.0) | Realistic product names, cancellation rate | Names and a rate |
+| τ-bench (MIT) | Policy-document structure, agent rules, store schema shape, scenarios with expected end states | Structure and ideas, with wording adapted |
+| ABCD (MIT) | Natural customer phrasing, gold action per problem | Style and structure |
+| Bitext, TWCS, GoEmotions | Complaint style (typos, informal text) and sentiment calibration | Inspiration only. No rows copied |
+| Faker `en_IN` (MIT) | Indian names, cities, pincodes | Generated values |
+| Consumer Protection (E-Commerce) Rules, 2020 | Grievance timelines and seller obligations | Cited in the policy text |
+| Project assumptions | Payment mix, delivery promise range, shipping fee, rule limits (10-day window, ₹2,000 photo threshold, ₹100 voucher) | Design choices with no outside source |
+
+### Dataset limits
+
+- All data is synthetic or hand-written. Results on it may be better than on real traffic, so no real-world accuracy is claimed.
+- Sentiment labels have the weakest agreement between annotators (kappa about 0.48). Category agreement is about 0.88.
+- Licences and links are as recorded in each dataset's SOURCES file. They were not re-checked online.
+
 ## What works today
 
 | Area | Status |
