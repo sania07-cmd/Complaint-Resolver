@@ -1,3 +1,4 @@
+/** Staff-facing audit explorer for filtering events and verifying the hash chain. */
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { Badge, Button, Icon } from "../ui";
@@ -5,6 +6,7 @@ import { Badge, Button, Icon } from "../ui";
 type Ev = { id: number; ts: string; actor: string; ticket_id: string | null; event: string; payload: unknown; hash: string };
 type Ver = { ok: boolean; checked: number; head?: string; broken_at_id?: number };
 
+/** Fetch recent audit events, filter them locally, and render verification details. */
 export default function Audit() {
   const [events, setEvents] = useState<Ev[] | null>(null);
   const [v, setV] = useState<Ver | null>(null);
@@ -14,10 +16,14 @@ export default function Audit() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { api<Ev[]>("/audit").then(setEvents); }, []);
+  /** Derive the actor filter options from the currently loaded event set. */
   const actors = useMemo(() => Array.from(new Set((events ?? []).map((e) => e.actor))), [events]);
+  /** Apply both exact actor matching and case-insensitive ticket/event text matching. */
   const rows = (events ?? []).filter((e) => (!actor || e.actor === actor) && (!q || `${e.ticket_id ?? ""} ${e.event}`.toLowerCase().includes(q.toLowerCase())));
+  /** Format an audit timestamp with seconds for closer event-by-event inspection. */
   const time = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
+  /** Verify the server-side chain and retain the result while restoring the busy state. */
   async function verify() { setBusy(true); try { setV(await api<Ver>("/audit/verify")); } finally { setBusy(false); } }
 
   return (

@@ -1,3 +1,4 @@
+/** Staff evaluation dashboard for frozen decision scenarios and classifier metrics. */
 import { useState } from "react";
 import { api, rs } from "../api";
 import { Badge, Button, Icon } from "../ui";
@@ -11,9 +12,12 @@ type Row = {
 type Scen = { n: number; all_pass: number; by_check: Record<string, number>; unsafe_auto: number; outcomes: Record<string, number>; rows: Row[] };
 type Cls = Record<string, { n: number; intent: number; category: number; sentiment: number; priority: number; risk_flag_f1: number; injection_detection: number }>;
 
+/** Render a fractional metric as a whole-number percentage. */
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** Convert an underscore-separated metric key into a title-like display label. */
 const nice = (k: string) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
+/** Load both evaluation reports and display summary metrics with scenario-level results. */
 export default function Evaluation() {
   const [s, setS] = useState<Scen | null>(null);
   const [c, setC] = useState<Cls | null>(null);
@@ -23,6 +27,7 @@ export default function Evaluation() {
   const [ranAt, setRanAt] = useState("");
   const [err, setErr] = useState("");
 
+  /** Run the scenario and classifier endpoints together and retain their latest results. */
   async function run() {
     setBusy(true); setErr("");
     try {

@@ -1,0 +1,1 @@
+"""Pure domain facts, eligibility rules, and resolution decisions."""

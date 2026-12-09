@@ -1,3 +1,4 @@
+/** Top-level routing shell: restores authentication and selects role-specific pages. */
 import { useEffect, useState, type ReactNode } from "react";
 import { api, setToken, type User } from "./api";
 import { Badge, Icon, ThemeSelect, syncClock } from "./ui";
@@ -9,6 +10,7 @@ import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
 
 export type Page = "complaint" | "tickets" | "ticket" | "voice" | "queue" | "staff-ticket" | "evaluation" | "audit" | "settings";
+/** Navigation callback accepting a destination and, for ticket pages, an optional ticket ID. */
 export type Go = (page: Page, ticketId?: string) => void;
 
 const NAV: Record<User["role"], [Page, string][]> = {
@@ -18,19 +20,25 @@ const NAV: Record<User["role"], [Page, string][]> = {
 };
 const HOME: Record<User["role"], Page> = { CUSTOMER: "complaint", AGENT: "queue", ADMIN: "queue" };
 
+/** Restore authentication, route each role to its permitted pages, and render the app shell. */
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [page, setPage] = useState<Page>("complaint");
   const [ticketId, setTicketId] = useState<string | null>(null);
 
+  // Keep age/SLA labels aligned with the backend's fixed demo clock.
   useEffect(() => { api<{ now: string }>("/health").then((h) => syncClock(h.now)).catch(() => {}); }, []);
+  // Restore the saved session, then route the account to its role's home page.
   useEffect(() => {
     api<User>("/me").then((u) => { setUser(u); setPage(HOME[u.role]); }).catch(() => setToken("")).finally(() => setChecking(false));
   }, []);
 
+  /** Change the visible page, optionally set its ticket context, and reset scroll position. */
   const go: Go = (p, id) => { setPage(p); setTicketId(id ?? null); window.scrollTo(0, 0); };
+  /** Install a newly authenticated account and navigate to its role-specific landing page. */
   const onLogin = (u: User) => { setUser(u); go(HOME[u.role]); };
+  /** Clear both in-memory and persisted authentication state. */
   const logout = () => { setToken(""); setUser(null); };
 
   if (checking) return <div className="boot">Loading…</div>;

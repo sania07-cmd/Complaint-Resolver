@@ -34,6 +34,7 @@ RULE_HINTS = {
 
 
 def retrieve(db: Session, message: str, category: str, rule: str | None, at: datetime, k: int = 3) -> list[dict]:
+    """Fetch top category- and effective-date-matched policy sections for a complaint."""
     query = f"{message} {RULE_HINTS.get(rule or '', '')}"
     slugs = SLUGS.get(category, SLUGS["OTHER"]) + ["grievance-and-escalation-policy"]
     hits = rows(db, """

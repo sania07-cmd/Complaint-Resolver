@@ -1,4 +1,7 @@
-// Tiny typed client for the FastAPI backend. Vite proxies /api to it.
+/**
+ * Shared API types, authenticated fetch helpers, and display formatters for the frontend.
+ * The Vite development server proxies these requests to FastAPI.
+ */
 export type User = { user_id: string; role: "CUSTOMER" | "AGENT" | "ADMIN"; first_name: string; last_name: string; email: string };
 export type Citation = { id: string; title: string; section: string; text: string; version: number; score: number };
 export type TraceStep = { gate: string; rule: string; fired: boolean; note: string };
@@ -25,8 +28,13 @@ export type Order = {
 };
 
 let token = sessionStorage.getItem("token") ?? "";
+/** Persist the current bearer token in memory and session storage, or clear it on logout. */
 export const setToken = (t: string) => { token = t; t ? sessionStorage.setItem("token", t) : sessionStorage.removeItem("token"); };
 
+/**
+ * Send a typed request to the backend with JSON and the current bearer token.
+ * Throws an Error containing the response detail for non-success status codes.
+ */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
@@ -40,6 +48,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** POST a JSON body through the shared authenticated request helper. */
 export const post = <T,>(path: string, body?: unknown) => api<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+/** Format an optional integer as Indian-rupee text, using a dash when unavailable. */
 export const rs = (n: number | null | undefined) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`);
+/** Format an optional ISO date for compact Indian-locale display. */
 export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—");

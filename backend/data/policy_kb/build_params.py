@@ -20,6 +20,7 @@ ROOT = Path(__file__).parent / "policies"
 
 
 def read_front_matter(path: Path) -> dict:
+    """Parse and return the YAML metadata block from one policy markdown file."""
     text = path.read_text(encoding="utf-8")
     if not text.startswith("---"):
         raise ValueError(f"{path}: missing front-matter")
@@ -28,6 +29,7 @@ def read_front_matter(path: Path) -> dict:
 
 
 def main() -> int:
+    """Validate all policy metadata and write active, archived, and ownership parameter data."""
     merged, owners, archived, docs, errors = {}, {}, {}, [], []
     for path in sorted(ROOT.rglob("*.md")):
         fm = read_front_matter(path)

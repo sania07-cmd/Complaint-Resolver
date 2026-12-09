@@ -16,6 +16,7 @@ REASON = {"R1": "DEFECTIVE", "R2": "DAMAGED", "R3": "WRONG_ITEM", "R4": "CHANGE_
 
 
 def execute(db: Session, action_id: int, actor: str) -> dict:
+    """Run a proposed order action idempotently and return the recorded execution result."""
     a = one(db, "SELECT * FROM proposed_actions WHERE id=:i FOR UPDATE", i=action_id)
     if a is None or a["status"] == "EXECUTED":
         return {"executed": False, "why": "already executed or missing"}

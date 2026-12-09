@@ -1,3 +1,4 @@
+/** Read-only administration view of the current refund mode and policy thresholds. */
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Badge, Icon } from "../ui";
@@ -13,6 +14,7 @@ const PARAMS: [string, string, string][] = [
   ["Return window", "Days after delivery", "7"], ["Late-delivery voucher threshold", "Days after promise", "3"], ["Late-delivery voucher", "Amount in rupees", "100"],
 ];
 
+/** Fetch the active refund mode and render the demo's configured policy references. */
 export default function Settings() {
   const [mode, setMode] = useState<string | null>(null);
   useEffect(() => { api<{ cash_refund_execution: string }>("/health").then((h) => setMode(h.cash_refund_execution)); }, []);

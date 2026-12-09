@@ -1,3 +1,4 @@
+"""Configure Alembic migrations using the application's database connection settings."""
 from alembic import context
 from sqlalchemy import create_engine
 

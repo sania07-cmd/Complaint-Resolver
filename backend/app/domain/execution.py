@@ -8,6 +8,7 @@ NON_CASH = {"REPLACEMENT", "VOUCHER", "CANCEL", "INFO", "STATUS_UPDATE", "DENY",
 
 
 def execution_mode(outcome: str, action: str, amount: int, mode: str, cap: int) -> str:
+    """Choose whether an approved outcome executes, queues, or is only shadow-recorded."""
     if outcome != "AUTO_RESOLVE":
         return "NONE"            # a person decides first
     if action in NON_CASH:

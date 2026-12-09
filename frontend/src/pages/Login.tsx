@@ -1,9 +1,11 @@
+/** Login screen with password authentication and one-click demo account shortcuts. */
 import { useEffect, useState } from "react";
 import { api, post, setToken, type User } from "../api";
 import { Badge, Button, Icon, ThemeSelect, initials } from "../ui";
 
 type Demo = { name: string; email: string; scenario: string; sample_message?: string; orders?: string };
 
+/** Fetch demo accounts and submit credentials before notifying the app of successful login. */
 export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [demo, setDemo] = useState<{ customers: Demo[]; staff: Demo[]; password: string } | null>(null);
   const [email, setEmail] = useState("");
@@ -13,6 +15,7 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
 
   useEffect(() => { api<typeof demo>("/demo-accounts").then(setDemo).catch((e) => setErr(String(e.message))); }, []);
 
+  /** Authenticate the typed credentials or selected demo email, then save session state. */
   async function login(e?: string) {
     setBusy(true); setErr("");
     try {
@@ -23,6 +26,7 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
 
+  /** Render one demo account shortcut with its role tone and optional name initials. */
   const account = (d: Demo, role: "customer" | "agent" | "admin", sub: string) => (
     <button key={d.email} className="account-card" onClick={() => login(d.email)} disabled={busy}>
       <span className={`avatar ${role === "customer" ? "" : "dark"}`}>{initials(d.name)}</span>

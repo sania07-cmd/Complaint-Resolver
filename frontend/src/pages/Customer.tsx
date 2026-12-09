@@ -1,9 +1,11 @@
+/** Customer workflows for choosing orders, filing complaints, and tracking tickets. */
 import { useEffect, useRef, useState } from "react";
 import { api, day, post, rs, type Order, type Ticket, type TicketRow, type User } from "../api";
 import type { Go } from "../App";
 import { Badge, Button, Citations, Icon, Markdown, Progress, StatusBadge, progressFor } from "../ui";
 
 /* ---------- order card ---------- */
+/** Convert order status and delivery dates into the label and tone used by the order list. */
 function orderState(o: Order): { label: string; tone: string } {
   const s = o.status.toLowerCase();
   if (s.includes("cancel")) return { label: "Cancelled", tone: "neutral" };
@@ -12,6 +14,7 @@ function orderState(o: Order): { label: string; tone: string } {
   if (s.includes("deliver")) return { label: "Delivered", tone: "green" };
   return { label: o.status.charAt(0) + o.status.slice(1).toLowerCase(), tone: "neutral" };
 }
+/** Show a selectable order summary including item, amount, payment, and delivery timing. */
 export function OrderCard({ order, selected, onClick }: { order: Order; selected?: boolean; onClick?: () => void }) {
   const st = orderState(order);
   return (
@@ -24,6 +27,7 @@ export function OrderCard({ order, selected, onClick }: { order: Order; selected
 }
 
 /* ---------- result card (used after sending and on the ticket page) ---------- */
+/** Derive a concise customer-facing outcome summary from a ticket's status and decision. */
 function summaryOf(t: Ticket): { head: string; sub: string } {
   const d = t.decision;
   const sub = t.status === "PENDING_APPROVAL" ? "Awaiting team confirmation" : t.status === "RESOLVED" ? "Completed" : t.status === "ESCALATED" ? "A specialist will review this" : "In progress";
@@ -33,6 +37,7 @@ function summaryOf(t: Ticket): { head: string; sub: string } {
   return { head: act === "none" ? "No action needed" : act.charAt(0).toUpperCase() + act.slice(1), sub };
 }
 
+/** Present a ticket's status, proposed result, reply, and any cited policy sections. */
 export function ResultCard({ t, goTickets }: { t: Ticket; goTickets?: () => void }) {
   const s = summaryOf(t);
   return (
@@ -50,9 +55,11 @@ export function ResultCard({ t, goTickets }: { t: Ticket; goTickets?: () => void
 }
 
 /* ---------- photo box: UI preview only, nothing is uploaded or analysed yet ---------- */
+/** Preview a locally selected image and release its object URL when it changes or closes. */
 function Evidence({ close }: { close: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Object URLs are browser resources, so release the previous preview on change/unmount.
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   return (
     <div className="evidence">
@@ -79,6 +86,7 @@ const SUGGESTIONS: [string, string][] = [
 ];
 
 /* ---------- customer: new complaint ---------- */
+/** Load the customer's orders, submit a complaint, and show its resulting ticket. */
 export function Complaint({ user, go }: { user: User; go: Go }) {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -91,11 +99,13 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
   useEffect(() => { api<Order[]>("/orders").then((o) => { setOrders(o); setOrderId((c) => c ?? o[0]?.order_id ?? null); }).catch((x) => setErr(x.message)); }, []);
   const chosen = orders?.find((o) => o.order_id === orderId);
 
+  /** Submit complaint text and selected order, preserving API errors for the form. */
   async function submit() {
     setBusy(true); setErr(""); setResult(null);
     try { setResult(await post<Ticket>("/tickets", { message, order_id: orderId })); sessionStorage.removeItem("sample"); }
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
+  /** Change the selected order and clear a stale result from the previous selection. */
   const pick = (id: string | null) => { setOrderId(id); setResult(null); };
 
   return (
@@ -148,6 +158,7 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
 }
 
 /* ---------- customer: ticket list + detail ---------- */
+/** Fetch and display the signed-in customer's tickets with navigation to ticket details. */
 export function Tickets({ go }: { go: Go }) {
   const [rows, setRows] = useState<TicketRow[] | null>(null);
   useEffect(() => { api<TicketRow[]>("/tickets").then(setRows); }, []);
@@ -168,6 +179,7 @@ export function Tickets({ go }: { go: Go }) {
   );
 }
 
+/** Load one customer ticket and show its response and progress timeline. */
 export function TicketDetail({ id, go }: { id: string; go: Go }) {
   const [t, setT] = useState<Ticket | null>(null);
   const [err, setErr] = useState("");
@@ -195,7 +207,9 @@ export function TicketDetail({ id, go }: { id: string; go: Go }) {
 }
 
 /* ---------- customer: voice (browser speech recognition, no server needed) ---------- */
+/** Minimal browser speech-recognition surface used by the voice complaint form. */
 type SR = { start(): void; stop(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+/** Capture browser speech into a transcript and pass it back to the complaint composer. */
 export function Voice({ go }: { go: Go }) {
   const Ctor = (window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => SR }).webkitSpeechRecognition;
@@ -203,6 +217,7 @@ export function Voice({ go }: { go: Go }) {
   const [text, setText] = useState("");
   const rec = useRef<SR | null>(null);
 
+  /** Start or stop browser speech recognition, updating transcript and listening state. */
   function toggle() {
     if (listening) { rec.current?.stop(); return; }
     if (!Ctor) return;
@@ -214,6 +229,7 @@ export function Voice({ go }: { go: Go }) {
     rec.current = r; r.start(); setListening(true);
   }
   useEffect(() => () => rec.current?.stop(), []);
+  /** Stop recognition, preserve a nonempty transcript for the composer, and navigate there. */
   const finish = () => { rec.current?.stop(); if (text.trim()) sessionStorage.setItem("sample", text.trim()); go("complaint"); };
 
   return (

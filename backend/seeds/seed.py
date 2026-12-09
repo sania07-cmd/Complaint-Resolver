@@ -19,10 +19,12 @@ TABLES = ["users", "products", "orders", "order_items", "payments", "shipments",
 
 
 def pg_url() -> str:
+    """Convert the SQLAlchemy PostgreSQL URL to the equivalent psycopg URL."""
     return settings.database_url.replace("postgresql+psycopg://", "postgresql://")
 
 
 def load_csvs(cur) -> None:
+    """Copy each store CSV into public and golden tables and set demo password hashes."""
     for t in TABLES:
         path = STORE / f"{t}.csv"
         header = path.open(encoding="utf-8").readline().strip()
@@ -35,11 +37,13 @@ def load_csvs(cur) -> None:
 
 
 def split_front_matter(text: str) -> tuple[dict, str]:
+    """Separate YAML front matter from a policy document, returning empty metadata if absent."""
     m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
     return (yaml.safe_load(m.group(1)), m.group(2)) if m else ({}, text)
 
 
 def load_policies(cur) -> int:
+    """Insert customer-visible policy sections as retrieval chunks and return their count."""
     n = 0
     root = DATA_DIR / "policy_kb" / "policies"
     for path in sorted(root.rglob("*.md")):
@@ -59,6 +63,7 @@ def load_policies(cur) -> int:
 
 
 def main() -> None:
+    """Seed an empty database from CSV and policy files unless ``--force`` is supplied."""
     with psycopg.connect(pg_url()) as conn, conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM users")
         if cur.fetchone()[0] > 0 and "--force" not in sys.argv:

@@ -143,6 +143,7 @@ GOLDEN_TABLES = ["users", "products", "orders", "order_items", "payments", "ship
 
 
 def upgrade() -> None:
+    """Create the store/application schema and isolated golden evaluation tables."""
     op.execute(STORE)
     op.execute(APP)
     op.execute("CREATE SCHEMA golden;")
@@ -151,6 +152,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Drop the application schema objects and the golden evaluation schema."""
     op.execute("""
     DROP TABLE IF EXISTS audit_log, policy_chunks, vouchers, proposed_actions, messages, tickets,
       prior_tickets, refunds, shipments, payments, order_items, orders, products, users CASCADE;

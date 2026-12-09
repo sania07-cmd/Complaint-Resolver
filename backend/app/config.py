@@ -9,6 +9,8 @@ DATA_DIR = BASE_DIR / "data"
 
 
 class Settings(BaseSettings):
+    """Environment-backed settings plus fixed demo dates and execution defaults."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://resolver:resolver@localhost:5432/resolver"
