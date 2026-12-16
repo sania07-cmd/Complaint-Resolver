@@ -21,6 +21,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CASH_REFUND_EXECUTION: ${CASH_REFUND_EXECUTION:-APPROVAL}
       AUTO_CASH_REFUND_CAP_INR: ${AUTO_CASH_REFUND_CAP_INR:-1000}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-15}
+      OPENROUTER_APP_NAME: ${OPENROUTER_APP_NAME:-ResolveIQ demo}
+    extra_hosts: ["host.docker.internal:host-gateway"]   # lets the API reach a local Ollama/LM Studio
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }

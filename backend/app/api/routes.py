@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.ai.llm import describe as llm_describe
+from app.ai.llm import factory as llm_factory
 from app.config import DATA_DIR, settings
 from app.db import get_db, one, rows
 from app.security import check_password, current_user, make_token, require_role
@@ -31,6 +33,16 @@ class TicketIn(BaseModel):
     order_id: str | None = None
 
 
+class LLMConfigIn(BaseModel):
+    """New LLM settings from the admin Settings page. api_key is optional and never stored."""
+
+    provider: str = Field(max_length=40)
+    model: str = Field(default="", max_length=200)
+    base_url: str = Field(default="", max_length=300)
+    api_key: str | None = Field(default=None, max_length=500)
+    clear_key: bool = False
+
+
 class RejectIn(BaseModel):
     """Required explanation attached to a staff rejection."""
 
@@ -41,7 +53,8 @@ class RejectIn(BaseModel):
 def health(db: Session = Depends(get_db)):
     """Check database connectivity and expose the fixed demo clock and refund mode."""
     db.execute(text("SELECT 1"))
-    return {"ok": True, "now": settings.app_now, "cash_refund_execution": settings.cash_refund_execution}
+    return {"ok": True, "now": settings.app_now, "cash_refund_execution": settings.cash_refund_execution,
+            "llm": llm_describe()}
 
 
 @router.get("/demo-accounts")
@@ -186,7 +199,8 @@ def eval_scenarios(user=Depends(require_role(*STAFF)), db: Session = Depends(get
 @router.get("/eval/classifier")
 def eval_classifier(user=Depends(require_role(*STAFF))):
     """Return staff-only classifier metrics for the labeled complaint dataset."""
-    return evaluation.classifier()
+    res = evaluation.classifier()     # keyword baseline; the LLM run is CLI-only until step 4
+    return {k: {m: v for m, v in res[k].items() if m != "llm_fallbacks"} for k in ("validation", "test")}
 
 
 @router.get("/audit")
@@ -202,3 +216,61 @@ def audit(ticket_id: str | None = None, user=Depends(require_role(*STAFF)), db: 
 def audit_verify(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
     """Verify every hash-chain link and return the integrity result to staff."""
     return verify_chain(db)
+
+
+# ---- LLM settings (admin) ------------------------------------------------------------------
+
+@router.get("/admin/llm")
+def get_llm_config(user=Depends(require_role("ADMIN"))):
+    """Current LLM settings. The key is shown only as its last 4 characters."""
+    return llm_describe()
+
+
+@router.put("/admin/llm")
+def put_llm_config(body: LLMConfigIn, user=Depends(require_role("ADMIN")), db: Session = Depends(get_db)):
+    """Switch provider/model at runtime. Saved (without the key) so it survives a restart."""
+    try:
+        saved = llm_factory.update(body.provider, body.model, body.base_url, body.api_key, body.clear_key)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    llm_factory.save(db, saved, user["user_id"])
+    record(db, f"admin:{user['user_id']}", None, "LLM_SETTINGS_CHANGED",
+           saved | {"key_changed": bool(body.api_key), "key_cleared": body.clear_key})
+    db.commit()
+    return llm_describe()
+
+
+@router.delete("/admin/llm")
+def reset_llm_config(user=Depends(require_role("ADMIN")), db: Session = Depends(get_db)):
+    """Forget Settings overrides and any key typed there; go back to the .env defaults."""
+    llm_factory.reset()
+    llm_factory.delete_saved(db)
+    record(db, f"admin:{user['user_id']}", None, "LLM_SETTINGS_RESET", {})
+    db.commit()
+    return llm_describe()
+
+
+@router.post("/admin/llm/test")
+def test_llm_config(user=Depends(require_role("ADMIN"))):
+    """Send one short, made-up complaint to the current model and report what came back."""
+    import time
+
+    from app.ai import extract_llm
+    from app.ai.llm import LLMError, get_llm
+
+    client = get_llm()
+    if client is None:
+        return {"ok": False, "error": llm_describe()["status"]}
+    sample = "My kettle stopped heating after two days. I want a refund."
+    t0 = time.perf_counter()
+    try:
+        res = client.complete_json(extract_llm.SYSTEM_PROMPT, extract_llm.user_prompt(sample, ["Electric Kettle 1.5L"]),
+                                   extract_llm.SCHEMA, name="complaint_labels")
+        out = extract_llm.parse(res.text)
+    except LLMError as e:
+        return {"ok": False, "error": str(e), "latency_ms": int((time.perf_counter() - t0) * 1000)}
+    except Exception as e:
+        return {"ok": False, "error": f"model replied, but not in the expected format ({type(e).__name__})",
+                "latency_ms": int((time.perf_counter() - t0) * 1000)}
+    return {"ok": True, "model": res.model, "latency_ms": res.latency_ms, "json_mode": res.json_mode,
+            "sample": sample, "labels": {"intent": out.intent, "category": out.category, "sentiment": out.sentiment}}

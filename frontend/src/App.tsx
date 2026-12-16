@@ -1,6 +1,6 @@
 /** Top-level routing shell: restores authentication and selects role-specific pages. */
 import { useEffect, useState, type ReactNode } from "react";
-import { api, setToken, type User } from "./api";
+import { api, llmLabel, LLM_CHANGED, setToken, type LlmInfo, type User } from "./api";
 import { Badge, Icon, ThemeSelect, syncClock } from "./ui";
 import Login from "./pages/Login";
 import { Complaint, TicketDetail, Tickets, Voice } from "./pages/Customer";
@@ -27,8 +27,14 @@ export default function App() {
   const [page, setPage] = useState<Page>("complaint");
   const [ticketId, setTicketId] = useState<string | null>(null);
 
-  // Keep age/SLA labels aligned with the backend's fixed demo clock.
-  useEffect(() => { api<{ now: string }>("/health").then((h) => syncClock(h.now)).catch(() => {}); }, []);
+  const [llm, setLlm] = useState<LlmInfo | null>(null);
+  // Keep age/SLA labels aligned with the backend's fixed demo clock, and show the active model.
+  useEffect(() => {
+    const load = () => api<{ now: string; llm: LlmInfo }>("/health").then((h) => { syncClock(h.now); setLlm(h.llm); }).catch(() => {});
+    load();
+    window.addEventListener(LLM_CHANGED, load);
+    return () => window.removeEventListener(LLM_CHANGED, load);
+  }, []);
   // Restore the saved session, then route the account to its role's home page.
   useEffect(() => {
     api<User>("/me").then((u) => { setUser(u); setPage(HOME[u.role]); }).catch(() => setToken("")).finally(() => setChecking(false));
@@ -68,6 +74,7 @@ export default function App() {
           <button className="brand" onClick={() => go(HOME[user.role])}><span className="brand-mark">R</span><span>ResolveIQ <b>Complaint Resolver</b></span></button>
           <nav>{nav.map(([p, label]) => <button key={p} className={activeNav === p ? "active" : ""} onClick={() => go(p)}>{label}</button>)}</nav>
           <div className="account">
+            {user.role !== "CUSTOMER" && llm && <span className="llm-pill" title={llm.status}><i className={llm.configured ? "on" : ""} />AI: {llmLabel(llm)}</span>}
             <ThemeSelect />
             <span>{user.first_name} {user.last_name}</span>
             <Badge tone={tone}>{user.role.toLowerCase()}</Badge>
@@ -76,7 +83,7 @@ export default function App() {
         </div>
       </header>
       <main>{content}</main>
-      <footer>ResolveIQ demo · Decisions are traceable, reviewable, and policy-grounded. Message understanding uses a keyword baseline until the LLM lands.</footer>
+      <footer>ResolveIQ demo · Decisions are traceable, reviewable, and policy-grounded. An LLM reads each message; rules in code make every decision.</footer>
     </div>
   );
 }

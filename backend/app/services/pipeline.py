@@ -1,14 +1,15 @@
 """The complaint pipeline (steps 2–15 of the flow diagram), demo slice.
 
 Runs synchronously here for simplicity; the full build moves it to a background job
-with SSE stage updates. LLM steps use the keyword baseline and templates for now.
+with SSE stage updates. Understanding uses the configured LLM (keyword baseline as
+fallback); replies still use templates until Phase 5.
 """
 from dataclasses import asdict
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.ai.baseline import extract
+from app.ai.extract_llm import extract
 from app.ai.preprocess import preprocess
 from app.ai.reply import draft
 from app.ai.retrieval import retrieve
@@ -38,16 +39,22 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
     record(db, f"customer:{cid}", tid, "TICKET_CREATED", {"order_id": order_id})
     db.execute(text("UPDATE tickets SET status='ANALYZING' WHERE ticket_id=:t"), {"t": tid})
 
-    # 3 · preprocess  ·  4 · extract (keyword baseline until the LLM lands)
+    # 3 · preprocess
     pre = preprocess(message)
-    ex = extract(pre["text"], pre["injection"])
+
+    # 5 · verify the order belongs to the logged-in customer (never trust text). Done before
+    # extraction so the LLM only ever sees item names from an order the customer owns.
+    order = load_order(db, order_id) if order_id else None
+    not_owner = bool(order_id and (order is None or order.customer_id != cid))
+    if not_owner:
+        order = None
+
+    # 4 · extract: LLM when configured, keyword baseline otherwise or on any LLM failure
+    ex = extract(pre["text"], pre["injection"], [i.name for i in order.items] if order else None)
     if ex.injection:
         ex.confidence_case = "INJECTION"
-
-    # 5 · verify the order belongs to the logged-in customer (never trust text)
-    order = load_order(db, order_id) if order_id else None
-    if order_id and (order is None or order.customer_id != cid):
-        ex.confidence_case, order = "NOT_OWNER", None
+    if not_owner:
+        ex.confidence_case = "NOT_OWNER"
         record(db, "SYSTEM", tid, "OWNERSHIP_CHECK_FAILED", {"order_id": order_id})
     if order is not None:
         db.execute(text("UPDATE tickets SET order_id=:o WHERE ticket_id=:t"), {"o": order.order_id, "t": tid})

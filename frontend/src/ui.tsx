@@ -41,7 +41,7 @@ const LABEL: Record<string, string> = {
   AUTO_RESOLVE: "Auto-resolve", ESCALATE: "Escalate",
 };
 const TONE: Record<string, string> = {
-  RESOLVED: "green", AUTO_RESOLVE: "green", PENDING_APPROVAL: "amber", ESCALATED: "neutral", ESCALATE: "neutral",
+  RESOLVED: "green", AUTO_RESOLVE: "green", PENDING_APPROVAL: "amber", ESCALATED: "risk", ESCALATE: "risk",
 };
 /** Map a workflow status to its human-readable label and associated tone. */
 export function StatusBadge({ status, dot = false }: { status: string | null; dot?: boolean }) {
@@ -133,14 +133,14 @@ export const progressFor = (status: string) => (status === "RESOLVED" || status 
 
 /* One row of the rule trace. Rows that decided get the purple "decided here" badge. */
 /** Display ordered decision gates and visually identify the gate that chose the outcome. */
-export function Trace({ steps }: { steps: TraceStep[] }) {
+export function Trace({ steps, tone = "ok" }: { steps: TraceStep[]; tone?: "ok" | "wait" | "risk" }) {
   return <div className="rules">{steps.map((s, i) => {
     const eval_ = s.gate.startsWith("Rules evaluated");
-    return <div key={i} className={`rule-row ${s.fired ? "decided" : ""}`}>
+    return <div key={i} className={`rule-row ${s.fired ? `decided ${tone}` : ""}`}>
       <span className={`rule-icon ${s.fired || !eval_ ? "pass" : "skip"}`}><Icon name={s.fired || !eval_ ? "check" : "arrow"} size={13} /></span>
       <code>{s.rule || String(i + 1)}</code>
       <div><b>{s.gate}</b><small>{s.fired ? s.note || "This rule decided the outcome" : s.note}</small></div>
-      {s.fired && <Badge tone="purple">decided here</Badge>}
+      {s.fired && <Badge tone={tone === "risk" ? "risk" : tone === "wait" ? "amber" : "green"}>decided here</Badge>}
     </div>;
   })}</div>;
 }

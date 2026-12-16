@@ -27,6 +27,16 @@ export type Order = {
   delivered_at: string | null; promised_by: string; shipment_status: string | null; last_scan_location: string | null; items: string;
 };
 
+export type LlmInfo = {
+  provider: "openrouter" | "openai_compatible" | "none" | string; model: string | null; base_url: string | null;
+  configured: boolean; status: string; key_source: "env" | "settings" | null; key_hint: string | null;
+  env_default?: { provider: string; model: string; base_url: string }; overridden?: boolean;
+};
+/** Short label for the active model, e.g. "qwen2.5:3b" or "Keyword baseline". */
+export const llmLabel = (l: LlmInfo | null | undefined) => (l?.configured && l.model ? l.model : "Keyword baseline");
+/** Fired after Settings changes the model, so the header pill refreshes. */
+export const LLM_CHANGED = "resolveiq:llm-changed";
+
 let token = sessionStorage.getItem("token") ?? "";
 /** Persist the current bearer token in memory and session storage, or clear it on logout. */
 export const setToken = (t: string) => { token = t; t ? sessionStorage.setItem("token", t) : sessionStorage.removeItem("token"); };
@@ -50,6 +60,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 /** POST a JSON body through the shared authenticated request helper. */
 export const post = <T,>(path: string, body?: unknown) => api<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+/** PUT a JSON body through the shared authenticated request helper. */
+export const put = <T,>(path: string, body: unknown) => api<T>(path, { method: "PUT", body: JSON.stringify(body) });
 /** Format an optional integer as Indian-rupee text, using a dash when unavailable. */
 export const rs = (n: number | null | undefined) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`);
 /** Format an optional ISO date for compact Indian-locale display. */

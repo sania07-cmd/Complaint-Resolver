@@ -108,6 +108,7 @@ class Extraction:
     confidence_case: str = "NORMAL"  # NORMAL | ORDER_NOT_IDENTIFIABLE | NO_POLICY_MATCH | INJECTION | NOT_OWNER
     fault: str | None = None         # injected system fault (R22 tests)
     source: str = "baseline"
+    llm: dict | None = None          # provider, model, latency, tokens, or the fallback error
 
 
 def load_order(db: Session, order_id: str) -> OrderFacts | None:

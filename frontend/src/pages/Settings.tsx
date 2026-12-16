@@ -1,9 +1,9 @@
-/** Read-only administration view of the current refund mode and policy thresholds. */
+/** Administration: the AI model (editable) plus the refund mode and policy thresholds (read-only). */
 import { useEffect, useState } from "react";
-import { api } from "../api";
-import { Badge, Icon } from "../ui";
+import { api, LLM_CHANGED, llmLabel, post, put, type LlmInfo } from "../api";
+import { Badge, Button, Icon } from "../ui";
 
-/* Read-only: shows the policy the running system actually uses. Editing arrives with the config API. */
+/* The AI model can be switched live. Refund mode and rule parameters are read-only (set by the server). */
 const MODES: [string, string, string][] = [
   ["AUTO", "Auto up to a cap", "Resolve eligible refunds automatically below your limit."],
   ["APPROVAL", "Approval required", "A team member reviews every proposed cash refund."],
@@ -14,25 +14,100 @@ const PARAMS: [string, string, string][] = [
   ["Return window", "Days after delivery", "7"], ["Late-delivery voucher threshold", "Days after promise", "3"], ["Late-delivery voucher", "Amount in rupees", "100"],
 ];
 
+const PROVIDERS: [string, string, string][] = [
+  ["openrouter", "OpenRouter", "One key, many hosted models. Needs an API key."],
+  ["openai_compatible", "OpenAI-compatible", "Local Ollama / LM Studio, or any /v1/chat/completions API."],
+  ["none", "Off: keyword baseline", "No LLM. Messages are read by keyword rules; decisions are unchanged."],
+];
+const URL_HINT: Record<string, string> = {
+  openrouter: "Leave blank for https://openrouter.ai/api/v1",
+  openai_compatible: "e.g. http://localhost:11434/v1 for Ollama",
+};
+type TestResult = { ok: boolean; error?: string; model?: string; latency_ms?: number; json_mode?: string; labels?: Record<string, string> };
+
+/** Live LLM settings: provider, model, URL, write-only key; save, test, or reset to .env. */
+function AiModel() {
+  const [info, setInfo] = useState<LlmInfo | null>(null);
+  const [form, setForm] = useState({ provider: "none", model: "", base_url: "", api_key: "" });
+  const [busy, setBusy] = useState<"" | "save" | "test" | "reset">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<TestResult | null>(null);
+
+  const apply = (i: LlmInfo) => {
+    setInfo(i);
+    const isDefaultUrl = i.provider === "openrouter" && i.base_url === "https://openrouter.ai/api/v1";
+    setForm({ provider: i.provider, model: i.model ?? "", base_url: isDefaultUrl ? "" : i.base_url ?? "", api_key: "" });
+    window.dispatchEvent(new Event(LLM_CHANGED));
+  };
+  useEffect(() => { api<LlmInfo>("/admin/llm").then(apply).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
+
+  const run = async (kind: "save" | "test" | "reset", fn: () => Promise<void>) => {
+    setBusy(kind); setMsg(null); if (kind !== "test") setTest(null);
+    try { await fn(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(""); }
+  };
+  const save = () => run("save", async () => {
+    const body = { provider: form.provider, model: form.model, base_url: form.base_url, api_key: form.api_key || null };
+    apply(await put<LlmInfo>("/admin/llm", body));
+    setMsg({ ok: true, text: "Saved. New complaints use this setting straight away." });
+  });
+  const testIt = () => run("test", async () => { setTest(await post<TestResult>("/admin/llm/test")); });
+  const reset = () => run("reset", async () => {
+    apply(await api<LlmInfo>("/admin/llm", { method: "DELETE" }));
+    setMsg({ ok: true, text: "Back to the .env defaults. Any key typed here was forgotten." });
+  });
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const off = form.provider === "none";
+  const keyHint = info?.key_hint ? `${info.key_hint} (from ${info.key_source === "env" ? ".env" : "this page"}) — type to replace` : "Not set";
+
+  return (
+    <section className="card setting-section"><div className="setting-head"><span>01</span><div><h2>AI model</h2><p>Which LLM reads customer messages. Rules in code still make every decision.</p></div></div>
+      <div className="llm-status"><Badge tone={info?.configured ? "green" : "amber"}>{info?.configured ? "active" : "baseline"}</Badge><span>{llmLabel(info)} · {info?.status ?? "…"}</span></div>
+      <div className="radio-cards" style={{ marginTop: 14 }}>{PROVIDERS.map(([k, l, d]) => (
+        <label className={form.provider === k ? "selected" : ""} key={k}>
+          <input type="radio" name="provider" checked={form.provider === k} onChange={() => setForm({ ...form, provider: k })} />
+          <span><b>{l}</b><small>{d}</small></span>
+        </label>))}
+      </div>
+      {!off && <div className="llm-form">
+        <label>MODEL<input value={form.model} onChange={set("model")} placeholder={form.provider === "openrouter" ? "vendor/model-name (from openrouter.ai/models)" : "e.g. qwen2.5:3b"} spellCheck={false} /></label>
+        <label>BASE URL<input value={form.base_url} onChange={set("base_url")} placeholder={URL_HINT[form.provider] ?? ""} spellCheck={false} /></label>
+        <label>API KEY<input type="password" value={form.api_key} onChange={set("api_key")} placeholder={keyHint} autoComplete="off" spellCheck={false} />
+          <small>Kept in server memory only: never saved, logged, or shown again. Not needed for local Ollama.</small></label>
+      </div>}
+      <div className="llm-actions">
+        <Button disabled={!!busy || (!off && !form.model.trim())} onClick={save} icon="check">{busy === "save" ? "Saving…" : "Save"}</Button>
+        <Button kind="secondary" disabled={!!busy || !info?.configured} onClick={testIt}>{busy === "test" ? "Testing… (local models can take a minute)" : "Test connection"}</Button>
+        {info?.overridden && <Button kind="secondary" disabled={!!busy} onClick={reset}>Reset to .env</Button>}
+      </div>
+      {msg && <div className={`llm-result ${msg.ok ? "ok" : "bad"}`}>{msg.text}</div>}
+      {test && <div className={`llm-result ${test.ok ? "ok" : "bad"}`}>{test.ok
+        ? <>Connected to <b>{test.model}</b> in {test.latency_ms} ms ({test.json_mode} mode). Sample read as {test.labels?.intent} / {test.labels?.category} / {test.labels?.sentiment}.</>
+        : <>Failed{test.latency_ms != null ? ` after ${test.latency_ms} ms` : ""}: {test.error}</>}</div>}
+    </section>
+  );
+}
+
 /** Fetch the active refund mode and render the demo's configured policy references. */
 export default function Settings() {
   const [mode, setMode] = useState<string | null>(null);
   useEffect(() => { api<{ cash_refund_execution: string }>("/health").then((h) => setMode(h.cash_refund_execution)); }, []);
   return (
     <div className="page settings-page">
-      <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Resolution settings</h1><p>The decision boundaries and safeguards currently in force.</p></div><Badge tone="amber">Read-only in this demo</Badge></div>
+      <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Resolution settings</h1><p>The decision boundaries and safeguards currently in force.</p></div><Badge tone="amber">Refund policy is read-only</Badge></div>
       <div className="settings-grid">
         <div>
-          <section className="card setting-section"><div className="setting-head"><span>01</span><div><h2>Cash refund mode</h2><p>How cash refunds move through approval. Set by the server (CASH_REFUND_EXECUTION).</p></div></div>
+          <AiModel />
+          <section className="card setting-section"><div className="setting-head"><span>02</span><div><h2>Cash refund mode</h2><p>How cash refunds move through approval. Set by the server (CASH_REFUND_EXECUTION).</p></div></div>
             <div className="radio-cards">{MODES.map(([k, l, d]) => <label className={mode === k ? "selected" : ""} key={k}><input type="radio" readOnly checked={mode === k} /><span><b>{l}</b><small>{d}</small></span></label>)}</div>
             <label className="cap-input disabled">AUTO-REFUND CAP<div><span>₹</span><input value="1,000" disabled readOnly /></div><small>Refunds above this amount always need approval (only used in Auto mode).</small></label>
           </section>
-          <section className="card setting-section"><div className="setting-head"><span>02</span><div><h2>Rule parameters</h2><p>Thresholds used by the decision engine (from policy_params.json).</p></div></div>
+          <section className="card setting-section"><div className="setting-head"><span>03</span><div><h2>Rule parameters</h2><p>Thresholds used by the decision engine (from policy_params.json).</p></div></div>
             <div className="parameter-table">{PARAMS.map(([a, b, c]) => <label key={a}><span><b>{a}</b><small>{b}</small></span><input value={c} disabled readOnly /></label>)}</div>
           </section>
         </div>
         <aside>
-          <section className="card setting-section reference-card"><div className="setting-head"><span>03</span><div><h2>Approval limits</h2><p>Read-only references from access policy.</p></div></div>
+          <section className="card setting-section reference-card"><div className="setting-head"><span>04</span><div><h2>Approval limits</h2><p>Read-only references from access policy.</p></div></div>
             <div><span>Agent approval limit</span><b>₹25,000</b></div><div><span>Auto-approve maximum (rules)</span><b>₹5,000</b></div>
             <p><Icon name="shield" /> Anything above the agent limit needs an admin.</p></section>
         </aside>

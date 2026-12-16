@@ -20,7 +20,7 @@ A working slice of the real stack: **FastAPI + PostgreSQL 16 (pgvector) + React/
 | Agent approval with limits (agent ≤ ₹25,000, admin above) | ✅ |
 | Append-only audit log: DB trigger blocks edits; sha256 hash chain with a verify button | ✅ |
 | **Evaluation: 78/78 scenarios correct on outcome, action, amount, rule, approver and refund method; 0 unsafe auto-resolves** | ✅ |
-| Message understanding | ⏳ Keyword baseline for now (scored on the 247 complaints); LLM in Phase 3 |
+| Message understanding | ✅ LLM via OpenRouter or any OpenAI-compatible API (configurable), keyword baseline as fallback |
 | Reply drafting | ⏳ Templates filled by code; LLM draft + safety check in Phase 5 |
 | Vector search (MiniLM in pgvector) + reranking | ⏳ Phase 4 (the `embedding` column already exists) |
 | Background jobs + live status (SSE), photo check, voice, Telegram | ⏳ Later phases |
@@ -73,6 +73,36 @@ All demo accounts use the password **demo123**; the login page has one-click but
 6. Sign in as **Priya** again and complain about the same order → status update only (R11); no second refund.
 7. As Rahul → **Evaluation** → Run: **78/78**, 0 unsafe auto-resolves; plus the keyword baseline scores the LLM must beat.
 8. **Audit log** → Verify hash chain → intact.
+
+## LLM (message understanding)
+
+Optional. Copy `.env.example` to `.env` and set:
+
+```env
+LLM_PROVIDER=openrouter          # default; or openai_compatible (OpenAI, Groq, Ollama, ...) or none
+LLM_MODEL=vendor/model-name      # exact id from openrouter.ai/models
+LLM_API_KEY=sk-or-...
+```
+
+Restart the API (`docker compose up -d api`). `GET /api/health` shows the active provider and model; the
+key is never returned. Without a key the keyword baseline is used, so the demo runs offline too.
+
+**Switch live from the app:** sign in as the admin → **Settings → AI model**. Pick OpenRouter, OpenAI-compatible
+(e.g. local Ollama at `http://localhost:11434/v1`) or Off, then **Save** and **Test connection**. Provider, model and
+URL are saved (table `app_settings`) and survive a restart; an API key typed there is kept in memory only. The
+`.env` key is only ever sent to the `.env` provider/URL, never to a different host. Changes are written to the audit log.
+The header shows the active model, and each ticket shows which model read it (or that it fell back to the baseline).
+
+- The LLM only labels the message (intent, category, sentiment, priority, risk flags, which item). Rules still decide.
+- It sees only the PII-masked text. Its risk flags are combined with the keyword flags, and the regex injection
+  check always applies, so a weak model can't make the system less careful.
+- Every LLM risk flag must quote the customer's words; code keeps it only if the quote is really in the message.
+  Flags without real evidence are ignored and listed on the ticket, so an invented "safety issue" can't escalate a normal ticket.
+- Local Ollama on a laptop CPU: the first call after ~5 idle minutes reloads the model (can exceed the timeout); warm calls take ~10 s.
+- Any timeout, HTTP error or invalid output falls back to the keyword baseline; the ticket shows which was used
+  and why (`analysis.source`, `analysis.llm`, and the `ANALYSIS_COMPLETED` audit event).
+- Score a model before the demo: `cd backend && python -m app.services.evaluation --llm --limit 30`
+  (drop `--limit` for all 247 messages; that is 247 paid calls).
 
 ## Important settings
 

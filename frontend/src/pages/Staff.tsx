@@ -78,12 +78,14 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
   if (!t) return <div className="boot">{msg ? msg.text : "Loading…"}</div>;
   const d = t.decision;
   const a = (t.analysis ?? {}) as Record<string, unknown>;
+  const dropped = (((a.llm ?? {}) as { dropped_flags?: { flag: string; evidence: string }[] }).dropped_flags) ?? [];
   const flags = (a.risk_flags as string[] | undefined) ?? [];
   const pending = t.actions.find((x) => x.status === "QUEUED" || x.status === "PROPOSED");
   const amount = pending?.amount_inr ?? d?.amount ?? 0;
   const actionName = (pending?.action_type ?? d?.action ?? "NONE").toLowerCase();
   const overLimit = user.role === "AGENT" && amount > 25000;
   const isPending = t.status === "PENDING_APPROVAL";
+  const doneTone = t.status === "RESOLVED" || t.status === "CLOSED" ? "" : t.status === "ESCALATED" ? "red" : "amber";
 
   /** Approve or reject the pending action and refresh the ticket after the server responds. */
   async function act(kind: "approve" | "reject") {
@@ -99,13 +101,14 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
     <div className="staff-detail-page">
       <div className="staff-detail-head">
         <button className="back-link" onClick={() => go("queue")}>← Ticket queue</button>
-        <div><code>{t.ticket_id}</code><StatusBadge status={t.status} /><Badge>{age(t.created_at)} old</Badge></div>
+        <div><code>{t.ticket_id}</code><StatusBadge status={t.status} /></div>
         <span>{t.order_id ?? "No order"} · {day(t.created_at)}</span>
       </div>
+      <div className="staff-banner"><StatusBanner t={t} amount={amount} actionName={actionName} overLimit={overLimit} flags={flags} /></div>
       <div className="three-panels">
         <section className="panel customer-panel">
-          <div className="panel-title"><p className="eyebrow">01 · CUSTOMER</p><h2>What happened</h2></div>
-          <div className="customer-message"><span>MESSAGE</span><p>“{t.message}”</p></div>
+          <div className="panel-title"><h2>Customer</h2></div>
+          <div className="customer-message"><p>“{t.message}”</p></div>
           <h3>Order</h3>
           <div className="evidence-row"><div><b>{t.order_id ?? "No specific order"}</b>{d?.item && <small>{d.item}</small>}</div></div>
           <h3>Conversation</h3>
@@ -118,45 +121,45 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
         </section>
 
         <section className="panel decision-panel">
-          <div className="panel-title"><p className="eyebrow">02 · DECISION</p><h2>How the system decided</h2></div>
+          <div className="panel-title"><h2>How it was decided</h2></div>
           <div className="understood">
-            <div className="subhead"><h3>Understood</h3><Badge tone="purple">{String(a.source ?? "AI")}</Badge></div>
+            <div className="subhead"><h3>AI understood</h3><SourceBadge a={a} /></div>
             <div className="understood-grid">
               <span>Intent <b>{String(a.intent ?? "—")}</b></span><span>Category <b>{String(a.category ?? "—")}</b></span>
-              <span>Sentiment <b>{String(a.sentiment ?? "—")}</b></span><span>Risk flags <b>{flags.length ? flags.join(", ") : "None"}</b></span>
+              <span>Sentiment <b>{String(a.sentiment ?? "—")}</b></span><span>Risk flags <b className={flags.length ? "bad" : "ok"}>{flags.length ? flags.map(human).join(", ") : "None"}</b></span>
             </div>
             <div className="confidence"><span>Confidence <b>{String(a.confidence_case ?? "—")}</b>{a.injection ? " · injection pattern flagged" : ""}{a.pii_masked ? " · PII masked" : ""}</span></div>
+            {dropped.length > 0 && <p className="trace-note">Ignored LLM flags (quote not found in message): {dropped.map((f) => `${f.flag} ("${f.evidence}")`).join(" · ")}</p>}
           </div>
           {d && <>
-            <div className="subhead"><h3>Rule trace</h3><Badge>CODE</Badge></div>
-            <p className="trace-note">{d.trace.length} steps · deterministic · deciding rule <b>{d.rule_fired ?? "—"}</b></p>
-            <Trace steps={d.trace} />
+            <div className="subhead"><h3>Rules, checked in order</h3><span className="trace-note" style={{ margin: 0 }}>{d.trace.length} checks · deciding rule <b>{d.rule_fired ?? "—"}</b></span></div>
+            <Trace steps={d.trace} tone={d.outcome === "ESCALATE" ? "risk" : d.outcome === "PENDING_APPROVAL" ? "wait" : "ok"} />
             {d.reasons.length > 0 && <p className="trace-note">Rule notes: {d.reasons.join(" · ")}</p>}
           </>}
-          {t.citations && t.citations.length > 0 && <>
-            <div className="subhead policy-head"><h3>Policy cited</h3><span>{t.citations.length} sources</span></div>
+          {t.citations && t.citations.length > 0 && <div className="policy-box">
+            <div className="subhead"><h3>Policy cited</h3><span>{t.citations.length} {t.citations.length === 1 ? "source" : "sources"}</span></div>
             <Citations items={t.citations} firstOpen={false} />
-          </>}
+          </div>}
         </section>
 
         <section className="panel action-panel">
-          <div className="panel-title"><p className="eyebrow">03 · ACTION</p><h2>Review &amp; act</h2></div>
+          <div className="panel-title"><h2>Review and act</h2></div>
           {!isPending ? (
             <div className="approved-state">
-              <span><Icon name={t.status === "RESOLVED" ? "check" : "shield"} size={28} /></span>
-              <h2>{t.status === "RESOLVED" ? "Resolved" : t.status === "ESCALATED" ? "With a specialist" : t.status}</h2>
+              <span className={doneTone}><Icon name={t.status === "RESOLVED" ? "check" : "shield"} size={28} /></span>
+              <h2 className={doneTone}>{t.status === "RESOLVED" ? "Resolved" : t.status === "ESCALATED" ? "With a specialist" : human(t.status)}</h2>
               <p>{amount > 0 ? `${rs(amount)} ${actionName}` : "No payout on this ticket."}{t.execution ? ` · execution ${t.execution.toLowerCase()}` : ""}</p>
               {t.actions.map((x) => <div key={x.id}><small>{x.action_type} · {x.status}</small>{x.refund_method && <code>{x.refund_method}</code>}</div>)}
               <Button kind="secondary" className="full" onClick={() => go("queue")}>Return to queue</Button>
             </div>
           ) : <>
-            <div className="proposed"><span>PROPOSED ACTION</span><h1>{actionName.charAt(0).toUpperCase() + actionName.slice(1)}</h1><strong>{rs(amount)}</strong><p>{pending?.refund_method ? `to ${human(pending.refund_method)}` : d?.refund_method ? `to ${human(d.refund_method)}` : ""}</p></div>
-            <div className="approval-info"><div><span>Approver required</span><b>{t.approver_role ?? "Agent"}</b></div><div><span>Your approval limit</span><b>{user.role === "ADMIN" ? "No limit" : "₹25,000"}</b></div></div>
-            <div className="field-label">REPLY SENT TO CUSTOMER<div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
-            <label className="field-label">NOTE / REASON <span>Required to reject</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add context for the audit log…" /></label>
+            <div className="proposed"><span>Proposed action</span><h1>{actionName.charAt(0).toUpperCase() + actionName.slice(1)}</h1><strong>{rs(amount)}</strong><p>{pending?.refund_method ? `to ${human(pending.refund_method)}` : d?.refund_method ? `to ${human(d.refund_method)}` : ""}</p></div>
+            <div className="approval-info"><div><span>Approver needed</span><b>{human(t.approver_role ?? "Agent").replace(/^./, (c) => c.toUpperCase())}</b></div><div><span>Your limit</span><b className={overLimit ? "bad" : "ok"}>{user.role === "ADMIN" ? "No limit" : overLimit ? "₹25,000 · above limit" : "₹25,000 · within limit"}</b></div></div>
+            <div className="field-label">Reply sent to customer<div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
+            <label className="field-label">Note <span>Required to reject</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add context for the audit log…" /></label>
             <div className="action-buttons">
-              <Button className="full" disabled={busy || overLimit} onClick={() => act("approve")}><Icon name="check" /> Approve {rs(amount)}</Button>
-              <div><Button kind="secondary" disabled={busy || note.trim().length < 3} onClick={() => act("reject")}>Reject &amp; escalate</Button></div>
+              <Button kind="approve" className="full" disabled={busy || overLimit} onClick={() => act("approve")}><Icon name="check" /> Approve {rs(amount)}</Button>
+              <div><Button kind="reject" disabled={busy || note.trim().length < 3} onClick={() => act("reject")}>Reject and escalate</Button></div>
             </div>
             {overLimit && <p className="inline-error">Above your ₹25,000 limit. An admin must approve this one.</p>}
             <p className="audit-note"><Icon name="shield" /> Your action and note are added to the audit log.</p>
@@ -164,6 +167,43 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           {msg && <p className={msg.ok ? "inline-note" : "inline-error"}>{msg.text}</p>}
         </section>
       </div>
+    </div>
+  );
+}
+
+/** Which model understood the message: model + latency, or the baseline (amber when it was a fallback). */
+function SourceBadge({ a }: { a: Record<string, unknown> }) {
+  const src = String(a.source ?? "");
+  const llm = (a.llm ?? {}) as { model?: string; latency_ms?: number; error?: string };
+  if (src.startsWith("llm:")) return <Badge tone="purple">{llm.model ?? src.slice(4)}{llm.latency_ms != null ? ` · ${llm.latency_ms} ms` : ""}</Badge>;
+  if (src.includes("fallback")) return <span title={llm.error}><Badge tone="amber">keyword baseline · LLM fallback</Badge></span>;
+  return <Badge>{src || "keyword baseline"}</Badge>;
+}
+
+/** One coloured line that says where the ticket stands: amber waiting, red escalated, green resolved. */
+function StatusBanner({ t, amount, actionName, overLimit, flags }: { t: Ticket; amount: number; actionName: string; overLimit: boolean; flags: string[] }) {
+  const d = t.decision;
+  const why = (d?.reasons ?? []).join("; ");
+  let tone = "grey", title = human(t.status).replace(/^./, (c) => c.toUpperCase()), detail = "";
+  if (t.status === "PENDING_APPROVAL") {
+    tone = "amber"; title = "Waiting for approval";
+    detail = t.execution === "QUEUED" || t.execution === "SHADOW"
+      ? `Rules approved ${amount > 0 ? `a ${rs(amount)} ` : ""}${actionName}. Cash refunds always need a person.`
+      : `Rule ${t.decision_rule ?? "—"} needs a person to check this${why ? `: ${why}` : ""}.`;
+    if (overLimit) detail += " It is above your ₹25,000 limit, so an admin must approve.";
+  } else if (t.status === "ESCALATED") {
+    tone = "red"; title = "With a specialist";
+    detail = `Rule ${t.decision_rule ?? "—"}${flags.length ? `: ${flags.map(human).join(", ")}` : why ? `: ${why}` : ""}. No action was taken automatically.`;
+  } else if (t.status === "RESOLVED" || t.status === "CLOSED") {
+    tone = "green"; title = "Resolved";
+    detail = amount > 0 ? `${actionName.replace(/^./, (c) => c.toUpperCase())} of ${rs(amount)} done.` : "No payout needed.";
+  }
+  const icon = tone === "green" ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : tone === "red" ? <><path d="M12 8v5" /><path d="M12 16.5v.5" /><circle cx="12" cy="12" r="9" /></> : <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>;
+  return (
+    <div className={`status-banner ${tone}`} role="status">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+      <div><b>{title}</b>{detail && <span> · {detail}</span>}</div>
+      <small>{age(t.created_at)} old</small>
     </div>
   );
 }
