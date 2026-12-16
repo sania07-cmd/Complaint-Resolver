@@ -180,8 +180,9 @@ export function Tickets({ go }: { go: Go }) {
       <div className="ticket-list">
         {rows?.map((t) => (
           <button key={t.ticket_id} onClick={() => go("ticket", t.ticket_id)}>
-            <StatusBadge status={t.status} /><code>{t.ticket_id}</code>
-            <span className="ticket-copy"><b>{t.message}</b><small>{t.order_id ?? "No order"} · {day(t.created_at)}</small></span><Icon name="arrow" />
+            <code>{t.ticket_id}</code>
+            <span className="ticket-copy"><b>{t.message}</b><small>{t.order_id ?? "No order"} · {day(t.created_at)}</small></span>
+            <StatusBadge status={t.status} /><Icon name="arrow" />
           </button>
         ))}
       </div>

@@ -865,3 +865,19 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
 .legend span.llm::before { background: var(--purple); }
 .run-llm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; color: var(--muted); }
 [data-theme="dark"] .bar-pair .track { background: #3b3842; }
+
+/* ---- markdown tables (policy text in citations and replies) ---- */
+.md-table { overflow-x: auto; margin: 4px 0 10px; }
+.md table { width: 100%; border-collapse: collapse; font-size: inherit; }
+.md th, .md td { text-align: left; vertical-align: top; padding: 6px 10px; border: 1px solid var(--line); }
+.md th { background: var(--soft); font-weight: 600; color: var(--ink); }
+/* ---- My tickets: id · message · status · arrow (status badges vary in width, so they get their own auto column) ---- */
+.ticket-list > button { grid-template-columns: 64px minmax(0, 1fr) auto 16px; }
+.ticket-list .badge { white-space: nowrap; justify-self: end; }
+@media (max-width: 760px) {
+  .ticket-list > button { grid-template-columns: minmax(0, 1fr) 16px; gap: 6px 12px; }
+  .ticket-list code { grid-row: auto; grid-column: 1; }
+  .ticket-copy { grid-column: 1; grid-row: auto; }
+  .ticket-list .badge { grid-column: 1; justify-self: start; }
+  .ticket-list > button > svg { grid-column: 2; grid-row: 1 / span 3; }
+}

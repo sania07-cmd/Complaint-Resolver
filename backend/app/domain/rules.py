@@ -148,6 +148,18 @@ def evaluate(ex: Extraction, order: OrderFacts, p: Params, now: datetime) -> Rul
             return RuleResult("R7", INFO, "INFO", reasons=["first attempt failed; only one capture"])
         return RuleResult("R7", NEEDS_HUMAN, reasons=["only one payment in our records; bank check needed"])
 
+    if cat == "DELIVERY" and order.status == "DELIVERED" and order.delivered_at:
+        # Already delivered: lateness is fixed by the delivery date, not today's date.
+        late = (order.delivered_at.date() - order.promised_by).days
+        when = f"{order.delivered_at:%d %b}"
+        if late >= p.delay_voucher_threshold_days and not order.has_voucher:
+            return RuleResult("R9", ELIGIBLE, "VOUCHER", p.delay_voucher_amount_inr,
+                              reasons=[f"delivered on {when}, {late} days after the promised date (≥ {p.delay_voucher_threshold_days})"])
+        status = f"{late} days after the promised date" if late > 0 else "on or before the promised date"
+        return RuleResult("R9", INFO, "INFO", reasons=[f"our records show it was delivered on {when}, {status}"
+                                                       + ("; a delay voucher was already issued" if late >= p.delay_voucher_threshold_days else "")
+                                                       + ". If you didn't receive it, reply on this ticket and we'll investigate with the courier"])
+
     if cat == "DELIVERY":
         sh = order.shipment
         if not sh:

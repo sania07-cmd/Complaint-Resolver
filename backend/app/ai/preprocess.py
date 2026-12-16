@@ -35,6 +35,13 @@ def mask_pii(text: str) -> str:
     return EMAIL.sub("[EMAIL]", text)
 
 
+# "Says delivered but I never got it": decides R10 (courier investigation) on delivered orders.
+NOT_RECEIVED = re.compile(
+    r"\b(never|not|n[o']t|nothing|nobody|no one|didn'?t|did not|haven'?t|have not|hasn'?t|has not)\b[^.!?\n]{0,30}"
+    r"\b(got|get|receiv\w*|arriv\w*|came|come|reach\w*|deliver\w*)\b"
+    r"|\b(missing|stolen|lost)\s+(parcel|package|order)\b|\bwrong (address|person|house)\b", re.I)
+
+
 def preprocess(raw: str) -> dict:
     """Normalize, sanitize, cap, and redact input while reporting key preprocessing flags."""
     text = unicodedata.normalize("NFKC", raw)

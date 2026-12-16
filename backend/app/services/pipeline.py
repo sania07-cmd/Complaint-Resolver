@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.ai.extract_llm import extract
-from app.ai.preprocess import preprocess
+from app.ai.preprocess import NOT_RECEIVED, preprocess
 from app.ai.reply_llm import draft_reply
 from app.ai.retrieval import retrieve
 from app.config import settings
@@ -54,6 +54,7 @@ def analyze(db: Session, cid: str, message: str, order_id: str | None) -> Analys
         order = None
     # 4 · extract: LLM when configured, keyword baseline otherwise or on any LLM failure
     ex = extract(pre["text"], pre["injection"], [i.name for i in order.items] if order else None)
+    ex.says_not_received = bool(NOT_RECEIVED.search(pre["text"]))
     if ex.injection:
         ex.confidence_case = "INJECTION"
     if not_owner:

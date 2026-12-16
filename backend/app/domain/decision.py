@@ -72,8 +72,10 @@ def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None,
         gate("General question answered from policy", "—", True)
         return Decision(AUTO, None, "INFO", rule_result=INFO, reasons=["policy answer"], trace=trace)
 
-    # 5 · R10 marked delivered but not received
-    r10 = ex.category == "DELIVERY" and order.status == "DELIVERED"
+    # 5 · R10 marked delivered but not received. Only when the customer says it never arrived (or asks where
+    # it is); "it came late" on a delivered order is a delay question, answered by R9 from the delivery date.
+    r10 = (ex.category == "DELIVERY" and order.status == "DELIVERED"
+           and (ex.says_not_received or ex.intent != "DELIVERY_DELAY"))
     if gate("Marked delivered, customer says not received", "R10", r10):
         return esc("R10", ["courier investigation needed"])
 

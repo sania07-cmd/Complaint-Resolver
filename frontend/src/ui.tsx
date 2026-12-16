@@ -74,7 +74,7 @@ export function Markdown({ text, inlineOnly = false, className = "" }: { text: s
   if (inlineOnly)
     return <span className={`md ${className}`}>{lines.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</span>;
   const blocks: ReactNode[] = [];
-  let para: string[] = [], list: string[] = [], ordered = false;
+  let para: string[] = [], list: string[] = [], ordered = false, table: string[][] = [];
   /** Emit buffered paragraph lines before the parser switches to another block type. */
   const flushPara = () => { if (para.length) blocks.push(<p key={blocks.length}>{para.map((l, i) => <span key={i}>{i > 0 && <br />}{inline(l)}</span>)}</p>); para = []; };
   /** Emit buffered bullet or numbered list items as the corresponding semantic list. */
@@ -83,15 +83,31 @@ export function Markdown({ text, inlineOnly = false, className = "" }: { text: s
     const items = list.map((l, i) => <li key={i}>{inline(l)}</li>);
     blocks.push(ordered ? <ol key={blocks.length}>{items}</ol> : <ul key={blocks.length}>{items}</ul>); list = [];
   };
+  /** Emit a buffered pipe table: first row is the header, the |---| separator row is dropped. */
+  const flushTable = () => {
+    if (!table.length) return;
+    const [head, ...body] = table;
+    blocks.push(<div className="md-table" key={blocks.length}><table>
+      <thead><tr>{head.map((c, i) => <th key={i}>{inline(c)}</th>)}</tr></thead>
+      <tbody>{body.map((r, i) => <tr key={i}>{head.map((_, j) => <td key={j}>{inline(r[j] ?? "")}</td>)}</tr>)}</tbody>
+    </table></div>); table = [];
+  };
   for (const raw of lines) {
     const line = raw.trim();
+    if (line.startsWith("|") && line.endsWith("|") && line.length > 1) {
+      flushPara(); flushList();
+      const cells = line.slice(1, -1).split("|").map((c) => c.trim());
+      if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) table.push(cells);
+      continue;
+    }
+    flushTable();
     const bullet = line.match(/^[-*•]\s+(.*)/), num = line.match(/^\d+[.)]\s+(.*)/), head = line.match(/^#{1,6}\s+(.*)/);
     if (!line) { flushPara(); flushList(); }
     else if (bullet || num) { flushPara(); if (list.length && ordered !== !!num) flushList(); ordered = !!num; list.push((bullet ?? num)![1]); }
     else if (head) { flushPara(); flushList(); blocks.push(<p key={blocks.length}><strong>{inline(head[1])}</strong></p>); }
     else { flushList(); para.push(line); }
   }
-  flushPara(); flushList();
+  flushPara(); flushList(); flushTable();
   return <div className={`md ${className}`}>{blocks}</div>;
 }
 

@@ -105,6 +105,7 @@ class Extraction:
     injection: bool = False
     target_item: str | None = None
     partial_qty: int | None = None   # "one of the two mugs" -> 1
+    says_not_received: bool = False  # message says the parcel never arrived (set by code, not the LLM)
     confidence_case: str = "NORMAL"  # NORMAL | ORDER_NOT_IDENTIFIABLE | NO_POLICY_MATCH | INJECTION | NOT_OWNER
     fault: str | None = None         # injected system fault (R22 tests)
     source: str = "baseline"
