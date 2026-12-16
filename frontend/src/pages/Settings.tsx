@@ -23,7 +23,7 @@ const URL_HINT: Record<string, string> = {
   openrouter: "Leave blank for https://openrouter.ai/api/v1",
   openai_compatible: "e.g. http://localhost:11434/v1 for Ollama",
 };
-type TestResult = { ok: boolean; error?: string; model?: string; latency_ms?: number; json_mode?: string; labels?: Record<string, string> };
+type TestResult = { ok: boolean; error?: string; model?: string; latency_ms?: number; json_mode?: string; labels?: Record<string, string>; raw_reply?: string };
 
 /** Live LLM settings: provider, model, URL, write-only key; save, test, or reset to .env. */
 function AiModel() {
@@ -83,7 +83,7 @@ function AiModel() {
       {msg && <div className={`llm-result ${msg.ok ? "ok" : "bad"}`}>{msg.text}</div>}
       {test && <div className={`llm-result ${test.ok ? "ok" : "bad"}`}>{test.ok
         ? <>Connected to <b>{test.model}</b> in {test.latency_ms} ms ({test.json_mode} mode). Sample read as {test.labels?.intent} / {test.labels?.category} / {test.labels?.sentiment}.</>
-        : <>Failed{test.latency_ms != null ? ` after ${test.latency_ms} ms` : ""}: {test.error}</>}</div>}
+        : <>Failed{test.latency_ms != null ? ` after ${test.latency_ms} ms` : ""}: {test.error}{test.raw_reply ? <><br />Model said: <code>{test.raw_reply}</code></> : null}</>}</div>}
     </section>
   );
 }

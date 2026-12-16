@@ -208,25 +208,37 @@ export function TicketDetail({ id, go }: { id: string; go: Go }) {
 
 /* ---------- customer: voice (browser speech recognition, no server needed) ---------- */
 /** Minimal browser speech-recognition surface used by the voice complaint form. */
-type SR = { start(): void; stop(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+type SR = { start(): void; stop(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null };
+/** Plain-language reasons for the browser's speech-recognition error codes. */
+const VOICE_ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone access is blocked for this site. Click the lock icon in the address bar, allow the microphone, and try again.",
+  "service-not-allowed": "This browser window doesn't allow speech recognition. Open the app in a normal Chrome or Edge tab (not an embedded preview).",
+  "audio-capture": "No microphone was found. Check that one is connected and not used by another app.",
+  "network": "Speech recognition couldn't reach its online service (Chrome sends audio to Google). Check your connection or network restrictions.",
+  "no-speech": "No speech was heard. Tap the microphone and try again.",
+  "language-not-supported": "Speech recognition doesn't support English (India) in this browser.",
+};
 /** Capture browser speech into a transcript and pass it back to the complaint composer. */
 export function Voice({ go }: { go: Go }) {
   const Ctor = (window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => SR }).webkitSpeechRecognition;
   const [listening, setListening] = useState(false);
   const [text, setText] = useState("");
+  const [err, setErr] = useState("");
   const rec = useRef<SR | null>(null);
 
   /** Start or stop browser speech recognition, updating transcript and listening state. */
   function toggle() {
     if (listening) { rec.current?.stop(); return; }
     if (!Ctor) return;
+    setErr("");
     const r = new Ctor();
     r.lang = "en-IN"; r.interimResults = true; r.continuous = true;
     r.onresult = (e) => setText(Array.from(e.results).map((x) => x[0].transcript).join(" "));
     r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
-    rec.current = r; r.start(); setListening(true);
+    r.onerror = (e) => { setListening(false); if (e.error !== "aborted") setErr(VOICE_ERRORS[e.error ?? ""] ?? `Speech recognition stopped (${e.error ?? "unknown error"}).`); };
+    rec.current = r;
+    try { r.start(); setListening(true); } catch (e) { setErr(`Couldn't start the microphone: ${(e as Error).message}`); }
   }
   useEffect(() => () => rec.current?.stop(), []);
   /** Stop recognition, preserve a nonempty transcript for the composer, and navigate there. */
@@ -238,6 +250,7 @@ export function Voice({ go }: { go: Go }) {
       <h1>{listening ? "I’m listening…" : "Tell us what happened"}</h1>
       <p>{!Ctor ? "Voice input isn’t supported in this browser. Try Chrome or Edge, or type your complaint." : listening ? "Speak naturally. Your words appear below." : "Tap the microphone when you’re ready."}</p>
       <button className={`big-mic ${listening ? "listening" : ""}`} onClick={toggle} disabled={!Ctor} aria-label={listening ? "Stop" : "Start"}><Icon name={listening ? "x" : "mic"} size={42} /></button>
+      {err && <p className="inline-error" role="alert">{err}</p>}
       <div className="transcript">{text ? <div className="customer-line">{text}</div> : <span className="empty-transcript">Your live transcript will appear here</span>}</div>
       <div className="voice-actions">
         <Button disabled={!text.trim()} onClick={finish}>Use this as my complaint</Button>

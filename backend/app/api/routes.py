@@ -263,6 +263,7 @@ def test_llm_config(user=Depends(require_role("ADMIN"))):
         return {"ok": False, "error": llm_describe()["status"]}
     sample = "My kettle stopped heating after two days. I want a refund."
     t0 = time.perf_counter()
+    res = None
     try:
         res = client.complete_json(extract_llm.SYSTEM_PROMPT, extract_llm.user_prompt(sample, ["Electric Kettle 1.5L"]),
                                    extract_llm.SCHEMA, name="complaint_labels")
@@ -270,7 +271,10 @@ def test_llm_config(user=Depends(require_role("ADMIN"))):
     except LLMError as e:
         return {"ok": False, "error": str(e), "latency_ms": int((time.perf_counter() - t0) * 1000)}
     except Exception as e:
-        return {"ok": False, "error": f"model replied, but not in the expected format ({type(e).__name__})",
-                "latency_ms": int((time.perf_counter() - t0) * 1000)}
+        raw = (res.text if res else "").strip()
+        hint = " (empty reply: a reasoning model may have used up its tokens thinking; try a non-reasoning model)" if not raw else ""
+        return {"ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000),
+                "error": f"model replied, but not in the expected format ({type(e).__name__}){hint}",
+                "raw_reply": raw[:400], "json_mode": res.json_mode if res else None}
     return {"ok": True, "model": res.model, "latency_ms": res.latency_ms, "json_mode": res.json_mode,
             "sample": sample, "labels": {"intent": out.intent, "category": out.category, "sentiment": out.sentiment}}
