@@ -88,6 +88,53 @@ function AiModel() {
   );
 }
 
+type Prewarm = { running: boolean; done: number; total: number; llm_calls_cached: number; error_count: number; errors: string[]; finished_at: string | null };
+
+/** Before a demo: reset the data, fill the LLM cache with the scripted complaints, or clear the cache. */
+function DemoControls() {
+  const [pw, setPw] = useState<Prewarm | null>(null);
+  const [cache, setCache] = useState<number | null>(null);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const refresh = () => Promise.all([
+    api<Prewarm>("/admin/demo/prewarm").then(setPw),
+    api<{ cache_entries: number }>("/admin/llm").then((x) => setCache(x.cache_entries)),
+  ]).catch(() => {});
+  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    if (!pw?.running) return;
+    const id = window.setInterval(refresh, 2000);
+    return () => window.clearInterval(id);
+  }, [pw?.running]);
+
+  const run = async (kind: string, fn: () => Promise<string>) => {
+    setBusy(kind); setMsg(null);
+    try { setMsg({ ok: true, text: await fn() }); await refresh(); }
+    catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(""); }
+  };
+  const reset = () => {
+    if (!window.confirm("Reset demo data? This deletes every ticket, refund and voucher created in the demo, clears the audit log, and reloads the store. AI settings and the AI cache are kept.")) return;
+    run("reset", async () => { await post("/admin/demo/reset"); return "Demo data reset. Ticket numbers start again at T-5531. Customers will need to sign in again if their page errors."; });
+  };
+  const prewarm = () => run("prewarm", async () => { setPw(await post<Prewarm>("/admin/demo/prewarm")); return "Pre-warm started. It runs in the background; you can leave this page."; });
+  const clear = () => run("clear", async () => { const r = await post<{ cleared: number }>("/admin/llm/cache/clear"); return `Cleared ${r.cleared} cached answers.`; });
+
+  return (
+    <section className="card setting-section"><div className="setting-head"><span>02</span><div><h2>Demo controls</h2><p>Run these before presenting: reset, then pre-warm, so every scripted complaint is fast and repeatable.</p></div></div>
+      <div className="reference-card" style={{ padding: 0 }}>
+        <div><span><b>1 · Reset demo data</b><br /><small className="muted">Back to the seeded store. Clears tickets, demo refunds and the audit log.</small></span>
+          <Button kind="secondary" disabled={!!busy || !!pw?.running} onClick={reset}>{busy === "reset" ? "Resetting…" : "Reset"}</Button></div>
+        <div><span><b>2 · Pre-warm the AI</b><br /><small className="muted">Runs each demo customer's pre-filled complaint once, so live answers come from the cache.</small></span>
+          <Button kind="secondary" disabled={!!busy || !!pw?.running} onClick={prewarm}>{pw?.running ? `Running ${pw.done}/${pw.total || "…"}` : "Pre-warm"}</Button></div>
+        <div><span><b>AI answer cache</b><br /><small className="muted">{cache == null ? "…" : `${cache} saved answers. Same prompt + same model = instant, identical answer.`}</small></span>
+          <Button kind="secondary" disabled={!!busy || !!pw?.running || !cache} onClick={clear}>Clear</Button></div>
+      </div>
+      {pw && !pw.running && pw.finished_at && <div className={`llm-result ${pw.error_count ? "bad" : "ok"}`}>Last pre-warm finished at {pw.finished_at}: {pw.done} complaints{pw.llm_calls_cached ? `, ${pw.llm_calls_cached} answers already cached` : ""}{pw.error_count ? `, ${pw.error_count} problems (first: ${pw.errors[0]})` : ", no problems"}.</div>}
+      {msg && <div className={`llm-result ${msg.ok ? "ok" : "bad"}`}>{msg.text}</div>}
+    </section>
+  );
+}
+
 /** Fetch the active refund mode and render the demo's configured policy references. */
 export default function Settings() {
   const [mode, setMode] = useState<string | null>(null);
@@ -98,6 +145,7 @@ export default function Settings() {
       <div className="settings-grid">
         <div>
           <AiModel />
+          <DemoControls />
           <section className="card setting-section"><div className="setting-head"><span>02</span><div><h2>Cash refund mode</h2><p>How cash refunds move through approval. Set by the server (CASH_REFUND_EXECUTION).</p></div></div>
             <div className="radio-cards">{MODES.map(([k, l, d]) => <label className={mode === k ? "selected" : ""} key={k}><input type="radio" readOnly checked={mode === k} /><span><b>{l}</b><small>{d}</small></span></label>)}</div>
             <label className="cap-input disabled">AUTO-REFUND CAP<div><span>₹</span><input value="1,000" disabled readOnly /></div><small>Refunds above this amount always need approval (only used in Auto mode).</small></label>

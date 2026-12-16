@@ -16,3 +16,4 @@ def execution_mode(outcome: str, action: str, amount: int, mode: str, cap: int) 
     if mode == "AUTO" and amount <= cap:
         return "EXECUTE"
     return "SHADOW" if mode == "SHADOW" else "QUEUED"
+    

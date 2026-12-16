@@ -843,3 +843,25 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
   .three-panels { padding: 12px 16px 0; }
   .understood-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---- complaint progress steps ---- */
+.stages { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 16px 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.stages li { display: flex; align-items: center; gap: 7px; }
+.stages li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d4d1da; flex: none; }
+.stages li.done { color: var(--green); }
+.stages li.done::before { background: var(--green); }
+.stages li.now { color: var(--purple-ink); font-weight: 600; }
+.stages li.now::before { background: var(--purple); box-shadow: 0 0 0 3px var(--purple-soft); }
+/* ---- evaluation: baseline vs LLM bars ---- */
+.bar-pair { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; align-items: center; margin: 12px 0; font-size: 13px; }
+.bar-pair > div { display: flex; flex-direction: column; gap: 4px; }
+.bar-pair .bar { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: center; }
+.bar-pair .track { height: 8px; background: #efedf2; border-radius: 99px; overflow: hidden; }
+.bar-pair .track i { display: block; height: 100%; border-radius: 99px; background: #a9a6b2; }
+.bar-pair .bar.llm .track i { background: var(--purple); }
+.bar-pair b { font-size: 12px; text-align: right; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: #a9a6b2; }
+.legend span.llm::before { background: var(--purple); }
+.run-llm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; color: var(--muted); }
+[data-theme="dark"] .bar-pair .track { background: #3b3842; }

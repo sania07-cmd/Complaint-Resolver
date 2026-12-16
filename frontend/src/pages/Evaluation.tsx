@@ -1,6 +1,6 @@
 /** Staff evaluation dashboard for frozen decision scenarios and classifier metrics. */
-import { useState } from "react";
-import { api, rs } from "../api";
+import { useEffect, useState } from "react";
+import { api, llmLabel, post, rs, type LlmInfo } from "../api";
 import { Badge, Button, Icon } from "../ui";
 
 type Row = {
@@ -10,10 +10,14 @@ type Row = {
   checks: Record<string, boolean>;
 };
 type Scen = { n: number; all_pass: number; by_check: Record<string, number>; unsafe_auto: number; outcomes: Record<string, number>; rows: Row[] };
-type Cls = Record<string, { n: number; intent: number; category: number; sentiment: number; priority: number; risk_flag_f1: number; injection_detection: number }>;
+type Split = { n: number; intent: number; category: number; sentiment: number; priority: number; risk_flag_f1: number | null; injection_detection: number; llm_fallbacks?: number };
+type Scores = { validation: Split; test: Split };
+type LlmRun = { running: boolean; done: number; total: number; failed: number; last_error: string; error: string | null };
+type Cls = { baseline: Scores; llm: (Scores & { model: string; ran_at: string; limit: number | null }) | null; llm_run: LlmRun; llm_config: LlmInfo };
+const METRICS: [keyof Split, string][] = [["intent", "Intent"], ["category", "Category"], ["sentiment", "Sentiment"], ["priority", "Priority"], ["risk_flag_f1", "Risk-flag F1"], ["injection_detection", "Injection detected"]];
 
 /** Render a fractional metric as a whole-number percentage. */
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+const pct = (x: number | null | undefined) => (x == null ? "n/a" : `${Math.round(x * 100)}%`);
 /** Convert an underscore-separated metric key into a title-like display label. */
 const nice = (k: string) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -23,7 +27,7 @@ export default function Evaluation() {
   const [c, setC] = useState<Cls | null>(null);
   const [busy, setBusy] = useState(false);
   const [onlyFail, setOnlyFail] = useState(false);
-  const [split, setSplit] = useState("");
+  const [split, setSplit] = useState<"validation" | "test">("test");
   const [ranAt, setRanAt] = useState("");
   const [err, setErr] = useState("");
 
@@ -32,11 +36,23 @@ export default function Evaluation() {
     setBusy(true); setErr("");
     try {
       const [a, b] = await Promise.all([api<Scen>("/eval/scenarios"), api<Cls>("/eval/classifier")]);
-      setS(a); setC(b); setSplit((cur) => (cur && b[cur] ? cur : Object.keys(b)[0] ?? "")); setRanAt(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
+      setS(a); setC(b); setRanAt(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
-  const m = c && split ? c[split] : null;
-  const bars: [string, number][] = m ? [["Intent", m.intent], ["Category", m.category], ["Sentiment", m.sentiment], ["Priority", m.priority], ["Risk-flag F1", m.risk_flag_f1], ["Injection detected", m.injection_detection]] : [];
+  const base = c?.baseline[split];
+  const llm = c?.llm?.[split];
+  const running = c?.llm_run.running ?? false;
+  // While an LLM run is going, poll for progress and pick up the result when it lands.
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => api<Cls>("/eval/classifier").then(setC).catch(() => {}), 2500);
+    return () => window.clearInterval(id);
+  }, [running]);
+  async function runLlm(limit: number | null) {
+    setErr("");
+    try { await post("/eval/classifier/llm", { limit }); setC(await api<Cls>("/eval/classifier")); }
+    catch (x) { setErr((x as Error).message); }
+  }
 
   return (
     <div className="page">
@@ -45,7 +61,7 @@ export default function Evaluation() {
         <div className="eval-actions">{ranAt && <span>Last run: today, {ranAt}</span>}<Button disabled={busy} onClick={run}>{busy ? "Running…" : s ? "Run again" : "Run evaluation"}</Button></div>
       </div>
       {err && <div className="error-box">{err}</div>}
-      {!s && !busy && <p className="empty card">Press “Run evaluation” to replay all 78 hand-built scenarios through the real rule engine on a frozen copy of the database, and to score the message-understanding baseline.</p>}
+      {!s && !busy && <p className="empty card">Press “Run evaluation” to replay all 78 hand-built scenarios through the real rule engine on a frozen copy of the database, and to score message understanding (keyword baseline, and the LLM if you run it).</p>}
       {s && <>
         <div className="kpi-grid">
           <div className="kpi featured"><span>Scenarios passed</span><b>{s.all_pass}/{s.n}</b><small>{pct(s.all_pass / s.n)}</small></div>
@@ -54,9 +70,22 @@ export default function Evaluation() {
         </div>
         <div className="eval-grid">
           <section className="card chart-card">
-            <div className="subhead"><h2>Message understanding</h2>{c && Object.keys(c).length > 1 ? <select value={split} onChange={(e) => setSplit(e.target.value)} aria-label="Split">{Object.keys(c).map((k) => <option key={k}>{k}</option>)}</select> : <Badge tone="purple">{split || "baseline"}</Badge>}</div>
-            <p className="muted" style={{ marginBottom: 10 }}>Keyword baseline on {m?.n ?? "…"} labelled complaints. The LLM has to beat this.</p>
-            {bars.map(([l, v]) => <div className="bar-row" key={l}><span>{l}</span><div><i style={{ width: `${Math.round(v * 100)}%` }} /></div><b>{pct(v)}</b></div>)}
+            <div className="subhead"><h2>Message understanding</h2>
+              <select value={split} onChange={(e) => setSplit(e.target.value as "validation" | "test")} aria-label="Split"><option value="test">test</option><option value="validation">validation</option></select></div>
+            <div className="legend" style={{ margin: "6px 0 4px" }}><span>Keyword baseline · {base?.n ?? "…"} messages</span>{llm && <span className="llm">{c!.llm!.model} · {llm.n} messages</span>}</div>
+            {METRICS.map(([k, l]) => (
+              <div className="bar-pair" key={k}><span>{l}</span><div>
+                <div className="bar"><div className="track"><i style={{ width: `${Math.round(((base?.[k] as number | null) ?? 0) * 100)}%` }} /></div><b>{pct(base?.[k] as number | null)}</b></div>
+                {llm && <div className="bar llm"><div className="track"><i style={{ width: `${Math.round(((llm[k] as number | null) ?? 0) * 100)}%` }} /></div><b>{pct(llm[k] as number | null)}</b></div>}
+              </div></div>))}
+            <div className="run-llm">
+              {running ? <span>Scoring the LLM… {c!.llm_run.done}/{c!.llm_run.total || "…"}{c!.llm_run.failed ? ` · ${c!.llm_run.failed} fell back` : ""}</span> : <>
+                <Button kind="secondary" disabled={!c?.llm_config.configured} onClick={() => runLlm(30)}>Score LLM · quick (30 + 30)</Button>
+                <Button kind="secondary" disabled={!c?.llm_config.configured} onClick={() => runLlm(null)}>Full (all 247)</Button>
+                <span>{c?.llm_config.configured ? `Model: ${llmLabel(c.llm_config)}` : "No LLM configured (Settings → AI model)"}</span></>}
+            </div>
+            {c?.llm_run.error && <p className="inline-error">Last LLM run failed: {c.llm_run.error}</p>}
+            {c?.llm && !running && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>LLM scored {c.llm.limit ? `the first ${c.llm.limit} messages of each split` : "all messages"} at {new Date(c.llm.ran_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{llm?.llm_fallbacks ? ` · ${llm.llm_fallbacks} fell back to the baseline` : ""}. The baseline bars are scored on the same messages.</p>}
           </section>
           <section className="card eval-summary">
             <h2>Run summary</h2>

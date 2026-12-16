@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.ai.llm.base import LLMClient
+from app.ai.llm.cache import CachedClient
 from app.ai.llm.openai_compat import OpenAICompatibleClient
 from app.config import settings
 
@@ -88,9 +89,10 @@ def get_llm() -> LLMClient | None:
     cfg = effective()
     if not _status(cfg)[0]:
         return None
-    return _build(cfg["provider"], cfg["model"], cfg["key"], cfg["base_url"], settings.llm_timeout_s,
+    client = _build(cfg["provider"], cfg["model"], cfg["key"], cfg["base_url"], settings.llm_timeout_s,
                   settings.llm_temperature, settings.llm_max_tokens, settings.openrouter_app_name,
                   settings.openrouter_referer)
+    return CachedClient(client) if settings.llm_cache else client
 
 
 @lru_cache(maxsize=4)

@@ -23,12 +23,12 @@ def pg_url() -> str:
     return settings.database_url.replace("postgresql+psycopg://", "postgresql://")
 
 
-def load_csvs(cur) -> None:
-    """Copy each store CSV into public and golden tables and set demo password hashes."""
+def load_csvs(cur, schemas: tuple[str, ...] = ("public", "golden")) -> None:
+    """Copy each store CSV into the given schemas (public + frozen golden copy) and set demo password hashes."""
     for t in TABLES:
         path = STORE / f"{t}.csv"
         header = path.open(encoding="utf-8").readline().strip()
-        for schema in ("public", "golden"):
+        for schema in schemas:
             with cur.copy(f"COPY {schema}.{t} ({header}) FROM STDIN WITH (FORMAT csv, HEADER true, NULL '')") as cp:
                 cp.write(path.read_bytes())
         print(f"  {t}: loaded")

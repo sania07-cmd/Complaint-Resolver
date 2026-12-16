@@ -18,6 +18,7 @@ class LLMResult:
     input_tokens: int | None = None
     output_tokens: int | None = None
     json_mode: str | None = None
+    cached: bool = False             # served from the demo cache (no model call made)
 
     def meta(self) -> dict:
         """Everything except the text, for analysis/audit records."""

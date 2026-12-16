@@ -27,6 +27,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-15}
       OPENROUTER_APP_NAME: ${OPENROUTER_APP_NAME:-ResolveIQ demo}
+      LLM_REPLY_ENABLED: ${LLM_REPLY_ENABLED:-true}
+      LLM_CACHE: ${LLM_CACHE:-true}
     extra_hosts: ["host.docker.internal:host-gateway"]   # lets the API reach a local Ollama/LM Studio
     ports: ["8000:8000"]
     depends_on:

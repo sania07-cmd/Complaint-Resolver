@@ -87,7 +87,8 @@ def _run_all(db: Session, data: list[dict], out: list, totals: Counter) -> None:
                     "reasons": d["reasons"], "pass": all(checks.values()), "checks": checks})
 
 
-def classifier(extractor: str = "baseline", limit: int | None = None, workers: int = 4) -> dict:
+def classifier(extractor: str = "baseline", limit: int | None = None, workers: int = 4,
+               state: dict | None = None) -> dict:
     """Score intent, category, sentiment, priority, risk flags and injection on the complaint set.
 
     extractor="baseline" is instant; extractor="llm" calls the configured model once per message
@@ -102,14 +103,38 @@ def classifier(extractor: str = "baseline", limit: int | None = None, workers: i
     if extractor == "llm" and client is None:
         raise RuntimeError(f"LLM not usable: {describe()['status']}")
 
+    import sys
+    import threading
+    import time
+
+    lock = threading.Lock()
+    progress = state if state is not None else {}
+    progress.update(done=0, failed=0, total=0, last_error="")
+
     def label(text_: str):
         pre = preprocess(text_)
-        ex = extract_llm.extract(pre["text"], pre["injection"], client=client) if client else extract(pre["text"], pre["injection"])
+        if not client:
+            return pre, extract(pre["text"], pre["injection"])
+        if progress["done"] >= 5 and progress["failed"] == progress["done"]:
+            raise RuntimeError(f"stopping: the first {progress['done']} LLM calls all failed. "
+                               f"Last error: {progress['last_error']}")
+        t0 = time.perf_counter()
+        ex = extract_llm.extract(pre["text"], pre["injection"], client=client)
+        with lock:
+            progress["done"] += 1
+            failed = ex.source.startswith("keyword-baseline (fallback")
+            if failed:
+                progress["failed"] += 1
+                progress["last_error"] = (ex.llm or {}).get("error", "")
+            print(f"[{progress['done']}/{progress['total']}] {time.perf_counter() - t0:5.1f}s "
+                  f"{'FALLBACK: ' + progress['last_error'][:70] if failed else ex.intent + ' / ' + ex.category}",
+                  file=sys.stderr, flush=True)
         return pre, ex
 
     data = list(csv.DictReader((EVAL / "complaints.csv").open(encoding="utf-8")))
     fields = ["intent", "category", "sentiment", "priority"]
     res = {"extractor": extractor, "model": client.model if client else "keyword-baseline"}
+    progress["total"] = sum(len([r for r in data if r["split"] == sp][:limit]) for sp in ("validation", "test"))
     for split in ("validation", "test"):
         rows = [r for r in data if r["split"] == split][:limit]
         with ThreadPoolExecutor(max_workers=workers if client else 1) as pool:
@@ -127,10 +152,59 @@ def classifier(extractor: str = "baseline", limit: int | None = None, workers: i
         prec = flag_tp / (flag_tp + flag_fp) if flag_tp + flag_fp else 0
         rec = flag_tp / (flag_tp + flag_fn) if flag_tp + flag_fn else 0
         res[split] = {"n": len(rows), **{f: round(hits[f] / len(rows), 3) if rows else 0 for f in fields},
-                      "risk_flag_f1": round(2 * prec * rec / (prec + rec), 3) if prec + rec else 0,
+                      # No gold flags and none predicted: nothing to score, so None ("n/a"), not 0.
+                      "risk_flag_f1": (None if flag_tp + flag_fp + flag_fn == 0 else
+                                       round(2 * prec * rec / (prec + rec), 3) if prec + rec else 0),
+                      "risk_flags_gold": flag_tp + flag_fn, "risk_flags_false_alarms": flag_fp,
                       "injection_detection": round(inj_hit / len(rows), 3) if rows else 0,
                       "llm_fallbacks": fallbacks}
     return res
+
+
+# ---- LLM run from the Evaluation page (background, result kept in app_settings) -------------
+
+LLM_RUN: dict = {"running": False, "done": 0, "total": 0, "failed": 0, "last_error": "", "error": None}
+_run_lock = __import__("threading").Lock()
+
+
+def start_llm_run(limit: int | None) -> bool:
+    """Score the configured LLM in a background thread. False if a run is already going."""
+    import threading
+    with _run_lock:
+        if LLM_RUN["running"]:
+            return False
+        LLM_RUN.update(running=True, done=0, total=0, failed=0, last_error="", error=None)
+
+    def work():
+        import json
+        from datetime import datetime, timezone
+
+        from app.db import SessionLocal
+        try:
+            res = classifier("llm", limit, workers=2, state=LLM_RUN)
+            res["ran_at"] = datetime.now(timezone.utc).isoformat()
+            res["limit"] = limit
+            with SessionLocal() as db:
+                db.execute(text("""INSERT INTO app_settings (key, value, updated_by) VALUES ('eval_llm_last', CAST(:v AS jsonb), 'evaluation')
+                                   ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()"""),
+                           {"v": json.dumps(res)})
+                db.commit()
+        except Exception as e:
+            LLM_RUN["error"] = str(e)[:300]
+        finally:
+            LLM_RUN["running"] = False
+
+    threading.Thread(target=work, daemon=True, name="eval-llm").start()
+    return True
+
+
+def last_llm_run(db: Session) -> dict | None:
+    try:
+        v = db.execute(text("SELECT value FROM app_settings WHERE key='eval_llm_last'")).scalar()
+        return v if isinstance(v, dict) and "test" in v else None
+    except Exception:
+        db.rollback()
+        return None
 
 
 if __name__ == "__main__":

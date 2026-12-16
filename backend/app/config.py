@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 400
     openrouter_app_name: str = "ResolveIQ demo"   # optional X-Title header
     openrouter_referer: str = ""                  # optional HTTP-Referer header
+    llm_reply_enabled: bool = True          # LLM drafts the reply (checked by code); else templates only
+    llm_cache: bool = True                  # reuse answers for identical prompts (fast, repeatable demos)
 
 
 settings = Settings()

@@ -104,6 +104,33 @@ The header shows the active model, and each ticket shows which model read it (or
 - Score a model before the demo: `cd backend && python -m app.services.evaluation --llm --limit 30`
   (drop `--limit` for all 247 messages; that is 247 paid calls).
 
+### LLM replies (with a safety check)
+
+When an LLM is configured it also writes the customer's reply. It never writes numbers: it uses placeholders
+(`{{AMOUNT}}`, `{{TICKET_ID}}`, `{{CITATION}}`, `{{REFUND_METHOD}}`, `{{UPDATE_TIME}}`) that code fills from the decision.
+Code then checks the draft and uses the template instead if it:
+- contains any digit, ₹ sign, link, bracket or email of its own, or a placeholder not allowed for this case;
+- promises an outcome that hasn't happened (e.g. "we have refunded…" while the payout waits for approval, or any
+  remedy while a specialist is reviewing);
+- names a different action from the one decided (e.g. "replacement" when the decision is a refund).
+
+Injection attempts, ownership failures, denials, policy answers and status updates always use the template.
+The ticket view shows who wrote each reply ("written by <model> · passed safety check", or "template · LLM draft
+rejected" with the reason and the rejected draft on hover). Known limit: a pattern check can't catch every invented
+detail (a weak model once added "this voucher can be used towards future orders"). Stronger models follow the
+"add nothing" rule far better; set `LLM_REPLY_ENABLED=false` to use templates only.
+
+### Before you present (Settings → Demo controls)
+
+1. **Reset demo data**: back to the seeded store (tickets, demo refunds and the audit log are cleared; AI settings and
+   the AI cache are kept). Ticket numbers restart at T-5531.
+2. **Pre-warm the AI**: runs each demo customer's pre-filled complaint through the LLM once (no tickets created).
+   During the demo the same complaint then answers instantly from the cache, with the same wording as in rehearsal.
+   Edit the pre-filled text, or pick a different order, and it goes to the model live. Cached answers are labelled
+   "cached" on the ticket.
+3. **Evaluation → Score LLM**: quick (30 + 30 messages) or full (247), shown next to the keyword baseline on the
+   same messages.
+
 ## Important settings
 
 - **Demo clock.** The store data was generated for **4 Nov 2026, 12:00 IST** (`APP_NOW` in `app/config.py`). Every rule takes "now" from there, so "delivered 5 days ago" stays true whatever today's date is.

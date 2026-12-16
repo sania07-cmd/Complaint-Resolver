@@ -155,7 +155,7 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           ) : <>
             <div className="proposed"><span>Proposed action</span><h1>{actionName.charAt(0).toUpperCase() + actionName.slice(1)}</h1><strong>{rs(amount)}</strong><p>{pending?.refund_method ? `to ${human(pending.refund_method)}` : d?.refund_method ? `to ${human(d.refund_method)}` : ""}</p></div>
             <div className="approval-info"><div><span>Approver needed</span><b>{human(t.approver_role ?? "Agent").replace(/^./, (c) => c.toUpperCase())}</b></div><div><span>Your limit</span><b className={overLimit ? "bad" : "ok"}>{user.role === "ADMIN" ? "No limit" : overLimit ? "₹25,000 · above limit" : "₹25,000 · within limit"}</b></div></div>
-            <div className="field-label">Reply sent to customer<div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
+            <div className="field-label">Reply sent to customer <ReplyBadge a={a} /><div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
             <label className="field-label">Note <span>Required to reject</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add context for the audit log…" /></label>
             <div className="action-buttons">
               <Button kind="approve" className="full" disabled={busy || overLimit} onClick={() => act("approve")}><Icon name="check" /> Approve {rs(amount)}</Button>
@@ -174,8 +174,8 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
 /** Which model understood the message: model + latency, or the baseline (amber when it was a fallback). */
 function SourceBadge({ a }: { a: Record<string, unknown> }) {
   const src = String(a.source ?? "");
-  const llm = (a.llm ?? {}) as { model?: string; latency_ms?: number; error?: string };
-  if (src.startsWith("llm:")) return <Badge tone="purple">{llm.model ?? src.slice(4)}{llm.latency_ms != null ? ` · ${llm.latency_ms} ms` : ""}</Badge>;
+  const llm = (a.llm ?? {}) as { model?: string; latency_ms?: number; error?: string; cached?: boolean };
+  if (src.startsWith("llm:")) return <Badge tone="purple">{llm.model ?? src.slice(4)}{llm.cached ? " · cached" : llm.latency_ms != null ? ` · ${llm.latency_ms} ms` : ""}</Badge>;
   if (src.includes("fallback")) return <span title={llm.error}><Badge tone="amber">keyword baseline · LLM fallback</Badge></span>;
   return <Badge>{src || "keyword baseline"}</Badge>;
 }
@@ -206,4 +206,14 @@ function StatusBanner({ t, amount, actionName, overLimit, flags }: { t: Ticket; 
       <small>{age(t.created_at)} old</small>
     </div>
   );
+}
+
+/** Who wrote the reply: the model (and it passed the safety check) or the template, with the reason. */
+function ReplyBadge({ a }: { a: Record<string, unknown> }) {
+  const r = (a.reply ?? null) as { source?: string; reason?: string; model?: string; cached?: boolean; rejected_draft?: string } | null;
+  if (!r?.source) return null;
+  if (r.source.startsWith("llm:")) return <Badge tone="purple">written by {r.source.slice(4)} · passed safety check{r.cached ? " · cached" : ""}</Badge>;
+  const rejected = (r.reason ?? "").startsWith("draft rejected") || (r.reason ?? "").startsWith("LLM error");
+  return <span title={[r.reason, r.rejected_draft ? `Rejected draft: ${r.rejected_draft}` : ""].filter(Boolean).join("\n\n")}>
+    <Badge tone={rejected ? "amber" : "neutral"}>{rejected ? "template · LLM draft rejected" : "template"}</Badge></span>;
 }

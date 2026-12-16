@@ -86,6 +86,7 @@ const SUGGESTIONS: [string, string][] = [
 ];
 
 /* ---------- customer: new complaint ---------- */
+const STAGES = ["Masking personal details", "Understanding your message", "Checking your order and our policy rules", "Writing your reply"];
 /** Load the customer's orders, submit a complaint, and show its resulting ticket. */
 export function Complaint({ user, go }: { user: User; go: Go }) {
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -95,6 +96,14 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [photo, setPhoto] = useState(false);
+  const [stage, setStage] = useState(0);
+  // The request runs every step on the server in one go; this walks through them on a timer so the wait is
+  // readable. Step order is the real order; timings are approximate.
+  useEffect(() => {
+    if (!busy) { setStage(0); return; }
+    const id = window.setInterval(() => setStage((x) => Math.min(x + 1, STAGES.length - 1)), 1800);
+    return () => window.clearInterval(id);
+  }, [busy]);
 
   useEffect(() => { api<Order[]>("/orders").then((o) => { setOrders(o); setOrderId((c) => c ?? o[0]?.order_id ?? null); }).catch((x) => setErr(x.message)); }, []);
   const chosen = orders?.find((o) => o.order_id === orderId);
@@ -144,8 +153,9 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
                 <button onClick={() => go("voice")}><Icon name="mic" /> Voice</button>
                 <span>English / Hinglish OK</span>
               </div>
-              <Button disabled={busy || !message.trim() || orders === null} onClick={submit}>{busy ? "Checking…" : <>Send complaint <Icon name="arrow" /></>}</Button>
+              <Button disabled={busy || !message.trim() || orders === null} onClick={submit}>{busy ? "Working…" : <>Send complaint <Icon name="arrow" /></>}</Button>
             </div>
+            {busy && <ol className="stages" aria-live="polite">{STAGES.map((x, i) => <li key={x} className={i < stage ? "done" : i === stage ? "now" : ""}>{x}</li>)}</ol>}
             {photo && <Evidence close={() => setPhoto(false)} />}
           </section>
           {err && <div className="error-box">{err}</div>}

@@ -11,7 +11,8 @@ from app.ai.llm import factory as llm_factory
 from app.config import DATA_DIR, settings
 from app.db import get_db, one, rows
 from app.security import check_password, current_user, make_token, require_role
-from app.services import evaluation, pipeline
+from app.ai.llm import cache as llm_cache
+from app.services import evaluation, pipeline, prewarm
 from app.services.actions import execute
 from app.services.audit import record, verify_chain
 
@@ -197,10 +198,28 @@ def eval_scenarios(user=Depends(require_role(*STAFF)), db: Session = Depends(get
 
 
 @router.get("/eval/classifier")
-def eval_classifier(user=Depends(require_role(*STAFF))):
-    """Return staff-only classifier metrics for the labeled complaint dataset."""
-    res = evaluation.classifier()     # keyword baseline; the LLM run is CLI-only until step 4
-    return {k: {m: v for m, v in res[k].items() if m != "llm_fallbacks"} for k in ("validation", "test")}
+def eval_classifier(user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
+    """Keyword-baseline scores (instant), plus the last saved LLM run and any run in progress."""
+    llm = evaluation.last_llm_run(db)
+    res = evaluation.classifier(limit=(llm or {}).get("limit"))   # same messages as the last LLM run: like for like
+    return {"baseline": {k: res[k] for k in ("validation", "test")},
+            "llm": llm, "llm_run": dict(evaluation.LLM_RUN), "llm_config": llm_describe()}
+
+
+class EvalRunIn(BaseModel):
+    """How many labelled messages per split to score with the LLM (None = all 247)."""
+
+    limit: int | None = Field(default=30, ge=5, le=300)
+
+
+@router.post("/eval/classifier/llm")
+def eval_classifier_llm(body: EvalRunIn, user=Depends(require_role(*STAFF))):
+    """Start scoring the configured LLM in the background; poll GET /eval/classifier for progress."""
+    if not llm_describe()["configured"]:
+        raise HTTPException(409, f"LLM not usable: {llm_describe()['status']}")
+    if not evaluation.start_llm_run(body.limit):
+        raise HTTPException(409, "An LLM evaluation is already running")
+    return {"started": True}
 
 
 @router.get("/audit")
@@ -221,9 +240,45 @@ def audit_verify(user=Depends(require_role(*STAFF)), db: Session = Depends(get_d
 # ---- LLM settings (admin) ------------------------------------------------------------------
 
 @router.get("/admin/llm")
-def get_llm_config(user=Depends(require_role("ADMIN"))):
-    """Current LLM settings. The key is shown only as its last 4 characters."""
-    return llm_describe()
+def get_llm_config(user=Depends(require_role("ADMIN")), db: Session = Depends(get_db)):
+    """Current LLM settings (key shown only as its last 4 characters) and the demo cache size."""
+    return llm_describe() | {"cache_entries": llm_cache.count(db), "cache_enabled": settings.llm_cache,
+                             "reply_enabled": settings.llm_reply_enabled}
+
+
+@router.post("/admin/llm/cache/clear")
+def clear_llm_cache(user=Depends(require_role("ADMIN")), db: Session = Depends(get_db)):
+    """Forget every cached LLM answer, so the next calls go to the model again."""
+    n = llm_cache.clear(db)
+    record(db, f"admin:{user['user_id']}", None, "LLM_CACHE_CLEARED", {"entries": n})
+    db.commit()
+    return {"cleared": n}
+
+
+# ---- demo controls (admin) ------------------------------------------------------------------
+
+@router.post("/admin/demo/reset")
+def demo_reset(user=Depends(require_role("ADMIN"))):
+    """Back to the seeded store: all tickets, refunds created in the demo, and audit entries are cleared."""
+    from app.services import demo_reset as reset_service
+    if prewarm.status()["running"] or evaluation.LLM_RUN["running"]:
+        raise HTTPException(409, "Wait for the running pre-warm or evaluation to finish first")
+    return reset_service.reset(f"admin:{user['user_id']}")
+
+
+@router.post("/admin/demo/prewarm")
+def demo_prewarm(user=Depends(require_role("ADMIN"))):
+    """Run the scripted demo complaints through the LLM once, in the background, to fill the cache."""
+    if not llm_describe()["configured"]:
+        raise HTTPException(409, f"LLM not usable: {llm_describe()['status']}")
+    if not prewarm.start_background():
+        raise HTTPException(409, "A pre-warm is already running")
+    return prewarm.status()
+
+
+@router.get("/admin/demo/prewarm")
+def demo_prewarm_status(user=Depends(require_role("ADMIN"))):
+    return prewarm.status()
 
 
 @router.put("/admin/llm")
@@ -261,6 +316,7 @@ def test_llm_config(user=Depends(require_role("ADMIN"))):
     client = get_llm()
     if client is None:
         return {"ok": False, "error": llm_describe()["status"]}
+    client = getattr(client, "inner", client)       # always a real call here, never the demo cache
     sample = "My kettle stopped heating after two days. I want a refund."
     t0 = time.perf_counter()
     res = None
