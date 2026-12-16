@@ -16,11 +16,20 @@ from seeds.seed import TABLES, load_csvs, pg_url
 APP_TABLES = ["audit_log", "vouchers", "proposed_actions", "messages", "tickets"]
 
 
+class Busy(Exception):
+    """Another connection held a table for too long; nothing was changed."""
+
+
 def reset(actor: str) -> dict:
     """Run the reset in one transaction; nothing changes if any step fails."""
     tables = ", ".join(f"public.{t}" for t in APP_TABLES + list(reversed(TABLES)))
     with psycopg.connect(pg_url()) as conn, conn.cursor() as cur:
-        cur.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+        cur.execute("SET LOCAL lock_timeout = '10s'")      # fail clearly instead of hanging
+        try:
+            cur.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+        except psycopg.errors.LockNotAvailable:
+            raise Busy("The database is busy (another request or session is using the store tables). "
+                       "Nothing was changed; try again in a few seconds.") from None
         cur.execute("ALTER SEQUENCE ticket_seq RESTART WITH 5531")
         cur.execute("ALTER SEQUENCE refund_seq RESTART WITH 8800")
         load_csvs(cur, schemas=("public",))

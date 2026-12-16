@@ -258,12 +258,19 @@ def clear_llm_cache(user=Depends(require_role("ADMIN")), db: Session = Depends(g
 # ---- demo controls (admin) ------------------------------------------------------------------
 
 @router.post("/admin/demo/reset")
-def demo_reset(user=Depends(require_role("ADMIN"))):
+def demo_reset(user=Depends(require_role("ADMIN")), db: Session = Depends(get_db)):
     """Back to the seeded store: all tickets, refunds created in the demo, and audit entries are cleared."""
     from app.services import demo_reset as reset_service
     if prewarm.status()["running"] or evaluation.LLM_RUN["running"]:
         raise HTTPException(409, "Wait for the running pre-warm or evaluation to finish first")
-    return reset_service.reset(f"admin:{user['user_id']}")
+    # The login check above read `users` in this request's transaction. End it now, or the reset's
+    # TRUNCATE (on its own connection) would wait for this request forever.
+    db.rollback()
+    db.close()
+    try:
+        return reset_service.reset(f"admin:{user['user_id']}")
+    except reset_service.Busy as e:
+        raise HTTPException(409, str(e))
 
 
 @router.post("/admin/demo/prewarm")
