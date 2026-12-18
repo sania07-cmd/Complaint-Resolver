@@ -83,7 +83,9 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
   const pending = t.actions.find((x) => x.status === "QUEUED" || x.status === "PROPOSED");
   const amount = pending?.amount_inr ?? d?.amount ?? 0;
   const actionName = (pending?.action_type ?? d?.action ?? "NONE").toLowerCase();
-  const overLimit = user.role === "AGENT" && amount > 25000;
+  const cap = t.agent_cap_inr ?? 0;
+  const capText = rs(cap);
+  const overLimit = user.role === "AGENT" && amount > cap;
   const isPending = t.status === "PENDING_APPROVAL";
   const doneTone = t.status === "RESOLVED" || t.status === "CLOSED" ? "" : t.status === "ESCALATED" ? "red" : "amber";
 
@@ -154,14 +156,14 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
             </div>
           ) : <>
             <div className="proposed"><span>Proposed action</span><h1>{actionName.charAt(0).toUpperCase() + actionName.slice(1)}</h1><strong>{rs(amount)}</strong><p>{pending?.refund_method ? `to ${human(pending.refund_method)}` : d?.refund_method ? `to ${human(d.refund_method)}` : ""}</p></div>
-            <div className="approval-info"><div><span>Approver needed</span><b>{human(t.approver_role ?? "Agent").replace(/^./, (c) => c.toUpperCase())}</b></div><div><span>Your limit</span><b className={overLimit ? "bad" : "ok"}>{user.role === "ADMIN" ? "No limit" : overLimit ? "₹25,000 · above limit" : "₹25,000 · within limit"}</b></div></div>
+            <div className="approval-info"><div><span>Approver needed</span><b>{human(t.approver_role ?? "Agent").replace(/^./, (c) => c.toUpperCase())}</b></div><div><span>Your limit</span><b className={overLimit ? "bad" : "ok"}>{user.role === "ADMIN" ? "No limit" : overLimit ? `${capText} · above limit` : `${capText} · within limit`}</b></div></div>
             <div className="field-label">Reply sent to customer <ReplyBadge a={a} /><div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
             <label className="field-label">Note <span>Required to reject</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add context for the audit log…" /></label>
             <div className="action-buttons">
               <Button kind="approve" className="full" disabled={busy || overLimit} onClick={() => act("approve")}><Icon name="check" /> Approve {rs(amount)}</Button>
               <div><Button kind="reject" disabled={busy || note.trim().length < 3} onClick={() => act("reject")}>Reject and escalate</Button></div>
             </div>
-            {overLimit && <p className="inline-error">Above your ₹25,000 limit. An admin must approve this one.</p>}
+            {overLimit && <p className="inline-error">Above your {capText} limit. An admin must approve this one.</p>}
             <p className="audit-note"><Icon name="shield" /> Your action and note are added to the audit log.</p>
           </>}
           {msg && <p className={msg.ok ? "inline-note" : "inline-error"}>{msg.text}</p>}
@@ -190,7 +192,7 @@ function StatusBanner({ t, amount, actionName, overLimit, flags }: { t: Ticket; 
     detail = t.execution === "QUEUED" || t.execution === "SHADOW"
       ? `Rules approved ${amount > 0 ? `a ${rs(amount)} ` : ""}${actionName}. Cash refunds always need a person.`
       : `Rule ${t.decision_rule ?? "—"} needs a person to check this${why ? `: ${why}` : ""}.`;
-    if (overLimit) detail += " It is above your ₹25,000 limit, so an admin must approve.";
+    if (overLimit) detail += ` It is above your ${rs(t.agent_cap_inr ?? 0)} limit, so an admin must approve.`;
   } else if (t.status === "ESCALATED") {
     tone = "red"; title = "With a specialist";
     detail = `Rule ${t.decision_rule ?? "—"}${flags.length ? `: ${flags.map(human).join(", ")}` : why ? `: ${why}` : ""}. No action was taken automatically.`;

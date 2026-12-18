@@ -102,10 +102,10 @@ def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None,
     repeat = "REPEAT_CONTACT" in ex.risk_flags or (cust is not None and cust.prior_tickets_on_order >= 2)
     angry = ex.sentiment == "ANGRY" and (repeat or rr.amount > p.high_value_threshold_inr)
     if gate("Angry and (repeat contact or high value)", "R20", angry and rr.status == ELIGIBLE):
-        return Decision(PENDING, "R20", approver="AGENT", trace=trace, **base)
+        return Decision(PENDING, "R20", approver=_approver(rr.amount, p), trace=trace, **base)
     # 9 · R2 photo needed
     if gate(f"Damage claim above ₹{p.damage_photo_required_above_inr:,} needs a photo", "R2", rr.needs_photo):
-        return Decision(PENDING, "R2", approver="AGENT", trace=trace, **base)
+        return Decision(PENDING, "R2", approver=_approver(rr.amount, p), trace=trace, **base)
     # 10 · eligible or info
     if gate("Rules say eligible, or question answered", rr.rule or "—", rr.status in {ELIGIBLE, INFO}):
         return Decision(AUTO, rr.rule, trace=trace, **base)

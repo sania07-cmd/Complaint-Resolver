@@ -9,8 +9,8 @@ visibility: internal
 ingest_into_rag: false
 related_rules: [R11, R12, R13, R14, R17, R18, R19, R20, R21, R22]
 params:
-  auto_refund_cap_inr: 5000
-  agent_approval_cap_inr: 25000
+  auto_refund_cap_inr: 2000
+  agent_approval_cap_inr: 2000
   max_refunds_per_order: 1
   repeat_claim_max_refunds: 3
   repeat_claim_window_days: 90
@@ -40,8 +40,8 @@ sources:
 |---|---|
 | R11 | One refund per order (or per item in a multi-item order). Enforced in rule code **and** by a partial unique index on refunds. |
 | R12 | A refund can never exceed the amount actually paid for the order or item. |
-| R13 | Refunds up to **₹5,000** can be auto-resolved. Above ₹5,000 → PENDING_APPROVAL (agent). |
-| R14 | Agents can approve up to **₹25,000**. Above ₹25,000 → admin approval. |
+| R13 | Refunds up to **₹2,000** can be auto-resolved. Above ₹2,000 → PENDING_APPROVAL (agent, if within the agent limit). |
+| R14 | Agents can approve up to **₹2,000**. Above ₹2,000 → admin approval. |
 
 ## 2. Escalation and approval triggers (evaluated in this order; first match wins)
 

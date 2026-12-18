@@ -125,7 +125,7 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
                        citations=CAST(:c AS jsonb), outcome=:o, decision_rule=:r, approver_role=:ap, execution=:x,
                        reply=:rep, updated_at=:now WHERE ticket_id=:t"""),
                {"s": status, "an": _j(analysis), "d": _j(dd), "c": _j(cites), "o": d.outcome, "r": d.rule_fired,
-                "ap": d.approver or ("AGENT" if mode in {"QUEUED", "SHADOW"} else None), "x": mode, "rep": reply,
+                "ap": d.approver or (("ADMIN" if d.amount > load_params().agent_approval_cap_inr else "AGENT") if mode in {"QUEUED", "SHADOW"} else None), "x": mode, "rep": reply,
                 "now": now, "t": tid})
     db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'AI',:b,:now)"),
                {"t": tid, "b": reply, "now": now})

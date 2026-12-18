@@ -10,6 +10,7 @@ from app.ai.llm import describe as llm_describe
 from app.ai.llm import factory as llm_factory
 from app.config import DATA_DIR, settings
 from app.db import get_db, one, rows
+from app.domain.params import load_params
 from app.security import check_password, current_user, make_token, require_role
 from app.ai.llm import cache as llm_cache
 from app.services import evaluation, pipeline, prewarm
@@ -54,8 +55,9 @@ class RejectIn(BaseModel):
 def health(db: Session = Depends(get_db)):
     """Check database connectivity and expose the fixed demo clock and refund mode."""
     db.execute(text("SELECT 1"))
+    p = load_params()
     return {"ok": True, "now": settings.app_now, "cash_refund_execution": settings.cash_refund_execution,
-            "llm": llm_describe()}
+            "llm": llm_describe(), "agent_approval_cap_inr": p.agent_approval_cap_inr, "auto_refund_cap_inr": p.auto_refund_cap_inr}
 
 
 @router.get("/demo-accounts")
@@ -68,7 +70,7 @@ def demo_accounts():
         seen.add(r["email"])
         out.append({"name": r["name"], "email": r["email"], "scenario": r["scenario"], "sample_message": r["sample_message"],
                     "orders": r["orders"]})
-    staff = [{"name": "Rahul Verma (agent)", "email": "rahul@staff.example", "scenario": "Support agent · approves up to ₹25,000"},
+    staff = [{"name": "Rahul Verma (agent)", "email": "rahul@staff.example", "scenario": f"Support agent · approves up to ₹{load_params().agent_approval_cap_inr:,}"},
              {"name": "Meera (admin)", "email": "meera@staff.example", "scenario": "Admin · approves any amount · audit"}]
     return {"customers": out, "staff": staff, "password": settings.demo_password}
 
@@ -133,6 +135,8 @@ def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_d
         raise HTTPException(404, "Ticket not found")   # 404, not 403: don't reveal it exists
     t["messages"] = rows(db, "SELECT sender, body, created_at FROM messages WHERE ticket_id=:t ORDER BY id", t=tid)
     t["actions"] = rows(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t ORDER BY id", t=tid)
+    if user["role"] != "CUSTOMER":
+        t["agent_cap_inr"] = load_params().agent_approval_cap_inr
     if user["role"] == "CUSTOMER":   # internal analysis stays with staff
         t.pop("analysis", None)
         if t.get("decision"):
@@ -154,8 +158,9 @@ def approve(tid: str, user=Depends(require_role(*STAFF)), db: Session = Depends(
         raise HTTPException(409, "Ticket is not waiting for approval")
     a = _pending_action(db, tid)
     amount = a["amount_inr"] if a else 0
-    if user["role"] == "AGENT" and amount > 25000:
-        raise HTTPException(403, "Above the agent limit of ₹25,000: needs an admin")
+    cap = load_params().agent_approval_cap_inr
+    if user["role"] == "AGENT" and amount > cap:
+        raise HTTPException(403, f"Above the agent limit of ₹{cap:,}: needs an admin")
     actor = f"{user['role'].lower()}:{user['first_name']}"
     result = {"executed": False, "why": "nothing to execute (denial confirmed)"}
     if a:

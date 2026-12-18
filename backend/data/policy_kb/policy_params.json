@@ -53,8 +53,8 @@
       "email": "grievance@resolveiq.example",
       "phone": "+91-00000-00000"
     },
-    "auto_refund_cap_inr": 5000,
-    "agent_approval_cap_inr": 25000,
+    "auto_refund_cap_inr": 2000,
+    "agent_approval_cap_inr": 2000,
     "max_refunds_per_order": 1,
     "repeat_claim_max_refunds": 3,
     "repeat_claim_window_days": 90,

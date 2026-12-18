@@ -16,6 +16,7 @@ export type Ticket = {
   analysis?: Record<string, unknown> | null;
   messages: { sender: string; body: string; created_at: string }[];
   actions: { id: number; action_type: string; amount_inr: number; status: string; execution_mode: string; refund_method: string | null }[];
+  agent_cap_inr?: number;   // staff only: the agent approval limit from policy_params.json
 };
 export type TicketRow = {
   ticket_id: string; customer: string; order_id: string | null; status: string; outcome: string | null;

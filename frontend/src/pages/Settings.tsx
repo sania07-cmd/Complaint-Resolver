@@ -1,6 +1,6 @@
 /** Administration: the AI model (editable) plus the refund mode and policy thresholds (read-only). */
 import { useEffect, useState } from "react";
-import { api, LLM_CHANGED, llmLabel, post, put, type LlmInfo } from "../api";
+import { api, LLM_CHANGED, llmLabel, post, put, rs, type LlmInfo } from "../api";
 import { Badge, Button, Icon } from "../ui";
 
 /* The AI model can be switched live. Refund mode and rule parameters are read-only (set by the server). */
@@ -138,7 +138,12 @@ function DemoControls() {
 /** Fetch the active refund mode and render the demo's configured policy references. */
 export default function Settings() {
   const [mode, setMode] = useState<string | null>(null);
-  useEffect(() => { api<{ cash_refund_execution: string }>("/health").then((h) => setMode(h.cash_refund_execution)); }, []);
+  const [caps, setCaps] = useState<{ agent: number; auto: number } | null>(null);
+  useEffect(() => {
+    api<{ cash_refund_execution: string; agent_approval_cap_inr: number; auto_refund_cap_inr: number }>("/health").then((h) => {
+      setMode(h.cash_refund_execution); setCaps({ agent: h.agent_approval_cap_inr, auto: h.auto_refund_cap_inr });
+    });
+  }, []);
   return (
     <div className="page settings-page">
       <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Resolution settings</h1><p>The decision boundaries and safeguards currently in force.</p></div><Badge tone="amber">Refund policy is read-only</Badge></div>
@@ -156,7 +161,7 @@ export default function Settings() {
         </div>
         <aside>
           <section className="card setting-section reference-card"><div className="setting-head"><span>04</span><div><h2>Approval limits</h2><p>Read-only references from access policy.</p></div></div>
-            <div><span>Agent approval limit</span><b>₹25,000</b></div><div><span>Auto-approve maximum (rules)</span><b>₹5,000</b></div>
+            <div><span>Agent approval limit</span><b>{caps ? rs(caps.agent) : "…"}</b></div><div><span>Auto-approve maximum (rules)</span><b>{caps ? rs(caps.auto) : "…"}</b></div>
             <p><Icon name="shield" /> Anything above the agent limit needs an admin.</p></section>
         </aside>
       </div>

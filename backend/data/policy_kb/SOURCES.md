@@ -346,7 +346,7 @@ These numbers come from your project documents, not from any dataset. State them
 | `return_shipping_fee_inr` | ₹49 | R4 |
 | `delay_voucher_amount_inr` | ₹100 | R9 (threshold *days* are Olist-backed) |
 | `duplicate_charge_window_minutes` | 30 | R7 |
-| `auto_refund_cap_inr` / `agent_approval_cap_inr` | ₹5,000 / ₹25,000 | R13, R14 |
+| `auto_refund_cap_inr` / `agent_approval_cap_inr` | ₹2,000 / ₹2,000 | R13, R14 |
 | `repeat_claim_max_refunds` / window | 3 / 90 days | R17 |
 | `min_retrieval_score`, `auto_resolve_confidence` | 0.35 / 0.80 | **Placeholders**: tune on the validation split (F9, F20) |
 | `default_warranty_months` | 12 / 12 / 6 / 0 | Typical Indian market practice; product pages override |
