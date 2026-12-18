@@ -7,6 +7,7 @@ keyword baseline and the templates as fallbacks. Python makes every decision.
 analyze() and reply_for() write nothing, so the demo pre-warm (services/prewarm.py) can run
 exactly the same steps, and therefore build exactly the same prompts, without creating tickets.
 """
+import re
 from dataclasses import asdict, dataclass
 
 from sqlalchemy import text
@@ -92,8 +93,14 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
                {"t": tid, "b": message, "now": now})
     record(db, f"customer:{cid}", tid, "TICKET_CREATED", {"order_id": order_id})
     db.execute(text("UPDATE tickets SET status='ANALYZING' WHERE ticket_id=:t"), {"t": tid})
+    _resolve(db, tid, cid, order_id, analyze(db, cid, message, order_id))
+    db.commit()
+    return tid
 
-    a = analyze(db, cid, message, order_id)
+
+def _resolve(db: Session, tid: str, cid: str, order_id: str | None, a: Analysis) -> None:
+    """Steps 6–15 on an existing ticket: record the analysis and decision, act, reply. No commit."""
+    now = settings.app_now
     pre, order, ex, d, cites, mode = a.pre, a.order, a.ex, a.decision, a.cites, a.mode
     if a.not_owner:
         record(db, "SYSTEM", tid, "OWNERSHIP_CHECK_FAILED", {"order_id": order_id})
@@ -134,8 +141,46 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
     record(db, "AI", tid, "RESPONSE_SENT", {"status": status, "citations": [c["id"] for c in cites],
                                             "reply_source": reply_meta.get("source"),
                                             "reply_fallback_reason": reply_meta.get("reason")})
+
+
+SMALL_TALK = re.compile(r"^\s*(ok(ay)?|k|thanks?( you)?( so much)?|thank u|thx|ty|great|cool|nice|got it|fine|perfect|done|"
+                        r"theek hai|thik hai|shukriya|dhanyavaad|accha|acha)\s*[!.]*\s*$", re.I)
+HUMAN_OWNED = {"PENDING_APPROVAL": "the team member confirming it", "ESCALATED": "the specialist looking into it"}
+
+
+def follow_up(db: Session, user: dict, tid: str, message: str) -> None:
+    """The customer replies in the ticket's thread.
+
+    - A person already owns the ticket (waiting for approval, or with a specialist): the message joins the
+      thread for them and ResolveIQ says so. The decision does not change.
+    - "thanks" / "ok": a short acknowledgement.
+    - Otherwise the ticket was settled automatically, so the follow-up runs through the same pipeline on the
+      same order ("it says delivered but mila hi nahi" goes to a specialist). The usual guards still apply:
+      one refund per order, one delay voucher per order, approval for cash.
+    """
+    now, cid = settings.app_now, user["user_id"]
+    t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t AND customer_id=:c FOR UPDATE", t=tid, c=cid)
+    if t is None:
+        raise LookupError(tid)
+    db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'CUSTOMER',:b,:now)"),
+               {"t": tid, "b": message, "now": now})
+    record(db, f"customer:{cid}", tid, "CUSTOMER_FOLLOW_UP", {"status": t["status"]})
+
+    def say(body: str) -> None:
+        db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'AI',:b,:now)"),
+                   {"t": tid, "b": body, "now": now})
+        db.execute(text("UPDATE tickets SET updated_at=:now WHERE ticket_id=:t"), {"now": now, "t": tid})
+        record(db, "AI", tid, "RESPONSE_SENT", {"status": t["status"], "follow_up": True, "reply_source": "template"})
+
+    name = user.get("first_name") or "there"
+    if t["status"] in HUMAN_OWNED:
+        say(f"Thanks, {name}. I've added this to your ticket, and {HUMAN_OWNED[t['status']]} will see it. "
+            f"We'll reply here.")
+    elif SMALL_TALK.match(message):
+        say(f"You're welcome, {name}! If anything else comes up with this order, just message here.")
+    else:
+        _resolve(db, tid, cid, t["order_id"], analyze(db, cid, message, t["order_id"]))
     db.commit()
-    return tid
 
 
 def _j(o) -> str:

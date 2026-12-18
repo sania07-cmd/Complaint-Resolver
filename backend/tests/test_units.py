@@ -59,3 +59,39 @@ def test_late_complaint_on_delivered_order_is_answered_from_the_delivery_date():
     assert (late.action, late.amount) == ("VOUCHER", 100)
     already = _decide(_delivered(date(2026, 10, 25), datetime(2026, 10, 29, 10), voucher=True), "DELIVERY_DELAY")
     assert already.action == "INFO" and "already issued" in already.reasons[0]
+
+
+# ---- follow-up messages in a ticket's thread ----------------------------------------------------
+from unittest.mock import MagicMock
+
+import app.services.pipeline as pl
+
+
+def _follow(monkeypatch, status, message):
+    db, said, resolved = MagicMock(), [], []
+    monkeypatch.setattr(pl, "one", lambda db, sql, **kw: {"ticket_id": "T-1", "status": status, "order_id": "ORD-1", "customer_id": "C-1"})
+    monkeypatch.setattr(pl, "record", lambda *a, **k: None)
+    monkeypatch.setattr(pl, "analyze", lambda db, cid, msg, oid: ("analysis", msg, oid))
+    monkeypatch.setattr(pl, "_resolve", lambda db, tid, cid, oid, a: resolved.append((tid, oid, a)))
+    db.execute.side_effect = lambda sql, p=None: said.append(p.get("b")) if p and "b" in p and "'AI'" in str(sql) else None
+    pl.follow_up(db, {"user_id": "C-1", "first_name": "Esha"}, "T-1", message)
+    assert db.commit.called
+    return said, resolved
+
+
+def test_follow_up_on_a_ticket_a_person_owns_only_joins_the_thread(monkeypatch):
+    said, resolved = _follow(monkeypatch, "PENDING_APPROVAL", "Any update? I need it urgently")
+    assert not resolved and "team member confirming it will see it" in said[0]
+    said, resolved = _follow(monkeypatch, "ESCALATED", "mila hi nahi abhi tak")
+    assert not resolved and "specialist" in said[0]
+
+
+def test_thanks_gets_an_acknowledgement_not_a_new_decision(monkeypatch):
+    for msg in ["thanks!", "Ok", "theek hai", "Thank you so much."]:
+        said, resolved = _follow(monkeypatch, "RESOLVED", msg)
+        assert not resolved and said[0].startswith("You're welcome, Esha")
+
+
+def test_follow_up_on_an_automatic_outcome_is_decided_again_on_the_same_order(monkeypatch):
+    said, resolved = _follow(monkeypatch, "RESOLVED", "Order delivered dikha raha hai par mila hi nahi")
+    assert resolved == [("T-1", "ORD-1", ("analysis", "Order delivered dikha raha hai par mila hi nahi", "ORD-1"))]

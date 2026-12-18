@@ -909,3 +909,15 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
 [data-theme="dark"] .theme-toggle { background: #1d1b22; border-color: #3a3642; }
 [data-theme="dark"] .theme-toggle button[aria-checked="true"] { background: #34303d; color: #c9b8ff; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .theme-toggle button { transition: none; } }
+/* ---- chat: reply box + typing dots ---- */
+.chat-reply { display: flex; gap: 8px; align-items: flex-end; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: white; }
+.chat-reply:focus-within { border-color: var(--purple); box-shadow: 0 0 0 3px var(--purple-soft); }
+.chat-reply textarea { flex: 1; min-height: 38px; max-height: 140px; resize: vertical; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; line-height: 1.5; padding: 8px 6px; color: var(--ink); }
+.chat-reply .button { flex: none; }
+.bubble.typing { display: flex; gap: 4px; padding: 14px 16px; }
+.bubble.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .4; animation: typing 1.2s infinite; }
+.bubble.typing i:nth-child(2) { animation-delay: .2s; }
+.bubble.typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .bubble.typing i { animation: none; } }
+[data-theme="dark"] .chat-reply { background: #24222a; border-color: #3a3642; }

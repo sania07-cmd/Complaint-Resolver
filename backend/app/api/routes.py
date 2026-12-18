@@ -163,6 +163,22 @@ def _pending_action(db: Session, tid: str) -> dict:
     return a
 
 
+class FollowUpIn(BaseModel):
+    """A customer's reply in their ticket's thread."""
+
+    message: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/tickets/{tid}/messages")
+def ticket_follow_up(tid: str, body: FollowUpIn, user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
+    """Continue the conversation on a ticket; returns the updated ticket."""
+    try:
+        pipeline.follow_up(db, user, tid, body.message.strip())
+    except LookupError:
+        raise HTTPException(404, "Ticket not found")
+    return get_ticket(tid, user, db)
+
+
 @router.post("/tickets/{tid}/approve")
 def approve(tid: str, user=Depends(require_role(*STAFF)), db: Session = Depends(get_db)):
     """Approve a pending ticket, enforce agent limits, execute its action, and audit the result."""

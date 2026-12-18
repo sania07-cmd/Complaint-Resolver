@@ -48,8 +48,21 @@ const NEXT: Record<string, string> = {
 const WHO: Record<string, string> = { CUSTOMER: "You", AI: "ResolveIQ", AGENT: "Support team" };
 const time = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** The ticket as a chat: the customer's message, ResolveIQ's reply and any later updates from the team. */
-export function Chat({ t }: { t: Ticket }) {
+/** The ticket as a chat: the customer's message, ResolveIQ's replies and updates from the team. With onUpdate,
+ *  the customer can keep the conversation going; the server answers and returns the updated ticket. */
+export function Chat({ t, onUpdate }: { t: Ticket; onUpdate?: (t: Ticket) => void }) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (onUpdate) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [t.messages?.length, onUpdate]);
+  async function send() {
+    const text = draft.trim();
+    if (!text) return;
+    setSending(true); setErr("");
+    try { onUpdate!(await post<Ticket>(`/tickets/${t.ticket_id}/messages`, { message: text })); setDraft(""); }
+    catch (x) { setErr((x as Error).message); } finally { setSending(false); }
+  }
   const msgs = t.messages?.length ? t.messages
     : [{ sender: "CUSTOMER", body: t.message, created_at: t.created_at }, ...(t.reply ? [{ sender: "AI", body: t.reply, created_at: t.created_at }] : [])];
   return (
@@ -63,6 +76,17 @@ export function Chat({ t }: { t: Ticket }) {
           </div>
         );
       })}
+      {sending && <div className="bubble-row them"><span className="avatar ai">R</span><div className="bubble typing" aria-label="ResolveIQ is replying"><i /><i /><i /></div></div>}
+      <div ref={end} />
+      {onUpdate && t.status !== "CLOSED" && (
+        <form className="chat-reply" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <textarea rows={1} maxLength={1000} value={draft} placeholder="Reply to ResolveIQ…" aria-label="Your reply"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          <Button type="submit" disabled={sending || !draft.trim()}>{sending ? "Sending…" : <>Send <Icon name="arrow" size={15} /></>}</Button>
+        </form>
+      )}
+      {err && <p className="inline-error" role="alert">{err}</p>}
     </div>
   );
 }
@@ -92,13 +116,13 @@ const REFUND_TO: Record<string, string> = {
 };
 
 /** Right after sending: the conversation so far, the progress and the details, on one card. */
-export function ResultCard({ t, goTickets }: { t: Ticket; goTickets?: () => void }) {
+export function ResultCard({ t, goTickets, onUpdate }: { t: Ticket; goTickets?: () => void; onUpdate?: (t: Ticket) => void }) {
   return (
     <section className="result-card">
       <div className="result-top"><StatusBadge status={t.status} dot /><code>Ticket {t.ticket_id}</code>
         {goTickets && <Button kind="secondary" onClick={goTickets}>Open ticket</Button>}</div>
       <Progress current={progressFor(t.status)} />
-      <div className="convo"><Chat t={t} /><Details t={t} /></div>
+      <div className="convo"><Chat t={t} onUpdate={onUpdate} /><Details t={t} /></div>
     </section>
   );
 }
@@ -208,7 +232,7 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
             {photo && <Evidence close={() => setPhoto(false)} />}
           </section>
           {err && <div className="error-box">{err}</div>}
-          {result ? <ResultCard t={result} goTickets={() => go("ticket", result.ticket_id)} />
+          {result ? <ResultCard t={result} goTickets={() => go("ticket", result.ticket_id)} onUpdate={setResult} />
             : <div className="privacy-note"><Icon name="shield" /><span><b>Your information stays protected.</b> Card numbers, phone numbers and emails are masked before analysis.</span></div>}
         </div>
       </div>
@@ -257,7 +281,7 @@ export function TicketDetail({ id, go }: { id: string; go: Go }) {
       <button className="back-link" onClick={() => go("tickets")}>← Back to my tickets</button>
       <div className="detail-title"><div><StatusBadge status={t.status} /><h1>Ticket <code>{t.ticket_id}</code></h1><p>Created {day(t.created_at)} · {t.order_id ? `Order ${t.order_id}` : "No specific order"}</p></div></div>
       <div className="ticket-detail-grid">
-        <section className="card detail-main"><h2>Conversation</h2><Progress current={progressFor(t.status)} /><Chat t={t} /></section>
+        <section className="card detail-main"><h2>Conversation</h2><Progress current={progressFor(t.status)} /><Chat t={t} onUpdate={setT} /></section>
         <aside className="ticket-side">
         <section className="card"><h3>Details</h3><Details t={t} /></section>
         <section className="card timeline"><h3>Timeline</h3>
