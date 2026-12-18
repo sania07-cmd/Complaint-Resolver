@@ -23,6 +23,43 @@ const URL_HINT: Record<string, string> = {
   openrouter: "Leave blank for https://openrouter.ai/api/v1",
   openai_compatible: "e.g. http://localhost:11434/v1 for Ollama",
 };
+type ModelOpt = { id: string; free: boolean };
+
+/** Searchable list of the models the provider offers to this key (unsaved form values included). */
+function ModelPicker({ provider, baseUrl, apiKey, onPick, close }:
+  { provider: string; baseUrl: string; apiKey: string; onPick: (id: string) => void; close: () => void }) {
+  const [models, setModels] = useState<ModelOpt[] | null>(null);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  const [freeOnly, setFreeOnly] = useState(provider === "openrouter");
+  useEffect(() => {
+    post<{ models: ModelOpt[] }>("/admin/llm/models", { provider, base_url: baseUrl, api_key: apiKey || null })
+      .then((r) => setModels(r.models)).catch((e) => setErr((e as Error).message));
+  }, [provider, baseUrl, apiKey]);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (models ?? []).filter((m) => (!freeOnly || m.free) && words.every((w) => m.id.toLowerCase().includes(w)));
+  const anyFree = (models ?? []).some((m) => m.free);
+  return (
+    <div className="model-picker" role="dialog" aria-label="Available models">
+      <div className="model-picker-head">
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models, e.g. llama 70b" spellCheck={false}
+          onKeyDown={(e) => { if (e.key === "Escape") close(); if (e.key === "Enter" && shown[0]) { e.preventDefault(); onPick(shown[0].id); } }} />
+        {anyFree && <label className="free-only"><input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> Free only</label>}
+        <button type="button" className="icon-close" onClick={close} aria-label="Close"><Icon name="x" size={15} /></button>
+      </div>
+      {err ? <p className="inline-error" style={{ margin: 12 }}>{err}</p>
+        : models === null ? <p className="muted" style={{ margin: 12 }}>Asking the provider which models this key can use…</p>
+        : <>
+          <ul>{shown.slice(0, 80).map((m) => (
+            <li key={m.id}><button type="button" onClick={() => onPick(m.id)}><code>{m.id}</code>{m.free && <Badge tone="green">free</Badge>}</button></li>))}
+            {shown.length === 0 && <li className="muted" style={{ padding: 12 }}>No model matches.</li>}
+          </ul>
+          <p className="model-picker-foot">{shown.length > 80 ? `Showing 80 of ${shown.length}. Type to narrow it down.` : `${shown.length} model${shown.length === 1 ? "" : "s"}`} · from the provider's live list</p>
+        </>}
+    </div>
+  );
+}
+
 type TestResult = { ok: boolean; error?: string; model?: string; latency_ms?: number; json_mode?: string; labels?: Record<string, string>; raw_reply?: string };
 
 /** Live LLM settings: provider, model, URL, write-only key; save, test, or reset to .env. */
@@ -32,6 +69,7 @@ function AiModel() {
   const [busy, setBusy] = useState<"" | "save" | "test" | "reset">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [test, setTest] = useState<TestResult | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const apply = (i: LlmInfo) => {
     setInfo(i);
@@ -70,7 +108,12 @@ function AiModel() {
         </label>))}
       </div>
       {!off && <div className="llm-form">
-        <label>MODEL<input value={form.model} onChange={set("model")} placeholder={form.provider === "openrouter" ? "vendor/model-name (from openrouter.ai/models)" : "e.g. qwen2.5:3b"} spellCheck={false} /></label>
+        <div className="model-field">
+          <label>MODEL<div className="model-row"><input value={form.model} onChange={set("model")} placeholder={form.provider === "openrouter" ? "vendor/model-name" : "e.g. qwen2.5:3b"} spellCheck={false} />
+            <Button kind="secondary" onClick={() => setPicking(!picking)}>{picking ? "Close list" : "Browse models"}</Button></div></label>
+          {picking && <ModelPicker provider={form.provider} baseUrl={form.base_url} apiKey={form.api_key}
+            onPick={(id) => { setForm({ ...form, model: id }); setPicking(false); }} close={() => setPicking(false)} />}
+        </div>
         <label>BASE URL<input value={form.base_url} onChange={set("base_url")} placeholder={URL_HINT[form.provider] ?? ""} spellCheck={false} /></label>
         <label>API KEY<input type="password" value={form.api_key} onChange={set("api_key")} placeholder={keyHint} autoComplete="off" spellCheck={false} />
           <small>Kept in server memory only: never saved, logged, or shown again. Not needed for local Ollama.</small></label>

@@ -159,3 +159,49 @@ def load_saved(db: Session) -> None:
         return
     if isinstance(v, dict):
         _overrides = {k: v.get(k) for k in ("provider", "model", "base_url")}
+
+
+# ---- which models the provider offers (Settings → Load models) -------------------------------
+
+def list_models(provider: str, base_url: str = "", api_key: str | None = None) -> list[dict]:
+    """Ask the provider's /models endpoint which models this key can use. Same key rules as everywhere:
+    a key typed with the request, else this page's key for the current target, else the .env key only for
+    the .env target. Returns [{id, free}] sorted; raises LLMError with a readable reason."""
+    import httpx
+
+    from app.ai.llm.base import LLMError
+    provider = _norm_provider(provider)
+    if provider == "none":
+        raise LLMError("LLM is off: pick a provider first")
+    if provider not in PROVIDERS:
+        raise LLMError(f"unknown provider {provider!r}")
+    url = _url(provider, base_url.strip())
+    if not url.startswith(("http://", "https://")):
+        raise LLMError("base URL must start with http:// or https://")
+    cur, env = effective(), _env()
+    key = (api_key or "").strip()
+    if not key and (provider, url) == (cur["provider"], cur["base_url"]):
+        key = cur["key"]
+    elif not key and (provider, url) == (env["provider"], env["base_url"]):
+        key = settings.llm_api_key
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    try:
+        r = httpx.get(f"{url}/models", headers=headers, timeout=20)
+    except httpx.HTTPError as e:
+        raise LLMError(f"could not reach {url}: {type(e).__name__}") from None
+    if r.status_code in (401, 403):
+        raise LLMError(f"HTTP {r.status_code}: the provider refused the key (missing or wrong API key?)")
+    if r.status_code != 200:
+        raise LLMError(f"HTTP {r.status_code} from {url}/models")
+    try:
+        data = r.json().get("data") or r.json().get("models") or []
+    except ValueError:
+        raise LLMError("the provider's /models reply was not JSON") from None
+    out = []
+    for m in data:
+        mid = m.get("id") or m.get("name") if isinstance(m, dict) else None
+        if not mid:
+            continue
+        price = (m.get("pricing") or {}).get("prompt") if isinstance(m.get("pricing"), dict) else None
+        out.append({"id": str(mid), "free": str(mid).endswith(":free") or price in ("0", 0)})
+    return sorted(out, key=lambda x: x["id"].lower())[:2000]

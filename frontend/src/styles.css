@@ -921,3 +921,21 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
 @keyframes typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .bubble.typing i { animation: none; } }
 [data-theme="dark"] .chat-reply { background: #24222a; border-color: #3a3642; }
+/* ---- Settings: model picker ---- */
+.model-field { position: relative; }
+.model-row { display: flex; gap: 8px; }
+.model-row input { flex: 1; min-width: 0; }
+.model-row .button { flex: none; }
+.model-picker { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 10px 30px rgba(30, 25, 50, .10); overflow: hidden; }
+.model-picker-head { display: flex; gap: 10px; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); }
+.model-picker-head input { flex: 1; min-width: 0; border: 1px solid #d8d5dd; padding: 9px 10px; border-radius: 7px; font-size: 13px; background: inherit; color: inherit; }
+.free-only { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); white-space: nowrap; letter-spacing: 0; font-weight: 500; }
+.icon-close { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.icon-close:hover { background: var(--soft); color: var(--ink); }
+.model-picker ul { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; }
+.model-picker li button { width: 100%; display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; color: var(--ink); }
+.model-picker li button:hover, .model-picker li button:focus-visible { background: var(--purple-soft); outline: none; }
+.model-picker li code { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-foot { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+[data-theme="dark"] .model-picker { background: #24222a; border-color: #3a3642; box-shadow: none; }
+[data-theme="dark"] .model-picker-head input { border-color: #46424e; }

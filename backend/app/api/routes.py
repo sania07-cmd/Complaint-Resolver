@@ -346,6 +346,24 @@ def reset_llm_config(user=Depends(require_role("ADMIN")), db: Session = Depends(
     return llm_describe()
 
 
+class ModelListIn(BaseModel):
+    """The provider and URL currently in the Settings form (may be unsaved), and an optional key typed there."""
+
+    provider: str = Field(max_length=40)
+    base_url: str = Field(default="", max_length=300)
+    api_key: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/admin/llm/models")
+def llm_models(body: ModelListIn, user=Depends(require_role("ADMIN"))):
+    """Which models the provider offers to this key, for the Settings model picker. The key is never returned."""
+    from app.ai.llm import LLMError
+    try:
+        return {"models": llm_factory.list_models(body.provider, body.base_url, body.api_key)}
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+
+
 @router.post("/admin/llm/test")
 def test_llm_config(user=Depends(require_role("ADMIN"))):
     """Send one short, made-up complaint to the current model and report what came back."""

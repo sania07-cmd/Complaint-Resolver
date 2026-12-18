@@ -212,3 +212,43 @@ def test_settings_reject_bad_input(env):
         env.update("skynet", "m", "")
     with pytest.raises(ValueError):
         env.update("openai_compatible", "m", "file:///etc/passwd")
+
+
+# ---- Settings → Load models -------------------------------------------------------------------
+def test_list_models_uses_the_right_key_and_never_leaks_the_env_key(monkeypatch):
+    import httpx
+
+    from app.ai.llm import factory
+    from app.config import settings
+    sent = []
+
+    class R:
+        status_code = 200
+        def json(self):
+            return {"data": [{"id": "z-model"}, {"id": "a/model:free"}, {"id": "b/paid", "pricing": {"prompt": "0.000001"}}]}
+
+    monkeypatch.setattr(httpx, "get", lambda url, headers, timeout: sent.append((url, headers)) or R())
+    monkeypatch.setattr(settings, "llm_provider", "openrouter")
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    monkeypatch.setattr(settings, "llm_api_key", "sk-env-secret")
+    factory.reset()
+    models = factory.list_models("openrouter")
+    assert [m["id"] for m in models] == ["a/model:free", "b/paid", "z-model"] and models[0]["free"] and not models[1]["free"]
+    assert sent[-1] == ("https://openrouter.ai/api/v1/models", {"Authorization": "Bearer sk-env-secret"})
+    factory.list_models("openai_compatible", "https://api.groq.com/openai/v1")          # other host: no .env key
+    assert sent[-1][1] == {}
+    factory.list_models("openai_compatible", "https://api.groq.com/openai/v1", "gsk-typed")
+    assert sent[-1][1] == {"Authorization": "Bearer gsk-typed"}
+    assert "sk-env-secret" not in str(models)
+
+
+def test_list_models_reports_a_refused_key(monkeypatch):
+    import httpx
+
+    from app.ai.llm import LLMError, factory
+
+    class R:
+        status_code = 401
+    monkeypatch.setattr(httpx, "get", lambda url, headers, timeout: R())
+    with pytest.raises(LLMError, match="refused the key"):
+        factory.list_models("openai_compatible", "https://api.groq.com/openai/v1", "bad")
