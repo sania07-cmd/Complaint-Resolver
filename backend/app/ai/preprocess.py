@@ -39,7 +39,8 @@ def mask_pii(text: str) -> str:
 NOT_RECEIVED = re.compile(
     r"\b(never|not|n[o']t|nothing|nobody|no one|didn'?t|did not|haven'?t|have not|hasn'?t|has not)\b[^.!?\n]{0,30}"
     r"\b(got|get|receiv\w*|arriv\w*|came|come|reach\w*|deliver\w*)\b"
-    r"|\b(missing|stolen|lost)\s+(parcel|package|order)\b|\bwrong (address|person|house)\b", re.I)
+    r"|\b(missing|stolen|lost)\s+(parcel|package|order)\b|\bwrong (address|person|house)\b"
+    r"|\bnahi (mila|aaya|pahuncha)\b|\bmila hi nahi\b", re.I)
 
 
 def preprocess(raw: str) -> dict:

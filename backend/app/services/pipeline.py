@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.extract_llm import extract
 from app.ai.preprocess import NOT_RECEIVED, preprocess
+from app.ai.reply import tracking_text
 from app.ai.reply_llm import draft_reply
 from app.ai.retrieval import retrieve
 from app.config import settings
@@ -73,8 +74,9 @@ def analyze(db: Session, cid: str, message: str, order_id: str | None) -> Analys
 def reply_for(db: Session, cid: str, a: Analysis, ticket_id: str) -> tuple[str, dict]:
     """Step 13: LLM draft checked by code, or the template. Injection/ownership cases: template only."""
     name = one(db, "SELECT first_name FROM users WHERE user_id=:u", u=cid)["first_name"]
+    tracking = tracking_text(a.order, settings.app_now) if a.order and a.ex.category == "DELIVERY" else None
     return draft_reply(name, a.decision.to_dict(), a.mode, a.cites, ticket_id, a.pre["text"],
-                       use_llm=not (a.ex.injection or a.not_owner))
+                       use_llm=not (a.ex.injection or a.not_owner), tracking=tracking)
 
 
 def run(db: Session, user: dict, message: str, order_id: str | None) -> str:

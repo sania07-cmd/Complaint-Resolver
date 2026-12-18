@@ -17,6 +17,12 @@ export type Ticket = {
   messages: { sender: string; body: string; created_at: string }[];
   actions: { id: number; action_type: string; amount_inr: number; status: string; execution_mode: string; refund_method: string | null }[];
   agent_cap_inr?: number;   // staff only: the agent approval limit from policy_params.json
+  details?: OrderDetails | null;
+};
+/** What the customer may see about a ticket's order (from the API, owner only). */
+export type OrderDetails = {
+  items: string; paid_inr: number; payment_mode: string; order_status: string;
+  promised_by: string; delivered_at: string | null; tracking: string | null;
 };
 export type TicketRow = {
   ticket_id: string; customer: string; order_id: string | null; status: string; outcome: string | null;

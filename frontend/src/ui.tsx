@@ -6,6 +6,9 @@ import type { Citation, TraceStep } from "./api";
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
     chevron: <path d="m8 10 4 4 4-4" />,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+    moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
+    monitor: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>,
     arrow: <><path d="m9 18 6-6-6-6" /><path d="M15 12H3" /></>,
     paperclip: <><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.5-9.5a4 4 0 0 1 5.7 5.7l-9.6 9.5a2 2 0 0 1-2.8-2.8l8.9-8.9" /></>,
     mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></>,
@@ -113,17 +116,41 @@ export function Markdown({ text, inlineOnly = false, className = "" }: { text: s
 
 
 /** Read, apply, and persist the selected light/dark theme when storage is available. */
+type ThemeMode = "light" | "dark" | "system";
+const THEMES: [ThemeMode, string, string][] = [["light", "sun", "Light"], ["dark", "moon", "Dark"], ["system", "monitor", "Match system"]];
+const darkQuery = () => window.matchMedia?.("(prefers-color-scheme: dark)");
+/** The theme to paint for a mode: "system" follows the operating system's setting. */
+const resolveTheme = (m: ThemeMode) => (m === "system" ? (darkQuery()?.matches ? "dark" : "light") : m);
+
+/** Light / dark / system as a small segmented toggle. index.html applies the saved choice before first paint. */
 export function ThemeSelect() {
-  const [theme, setTheme] = useState(() => { try { return localStorage.getItem("resolveiq-theme") || "light"; } catch { return "light"; } });
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    try { const v = localStorage.getItem("resolveiq-theme"); return v === "dark" || v === "system" ? v : "light"; } catch { return "light"; }
+  });
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("resolveiq-theme", theme); } catch { /* storage may be blocked */ }
-  }, [theme]);
-  return <label className="theme-select" aria-label="Theme">
-    <span className="theme-icon">{theme === "dark" ? "◐" : "○"}</span>
-    <select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select>
-    <Icon name="chevron" size={13} />
-  </label>;
+    const paint = () => { document.documentElement.dataset.theme = resolveTheme(mode); };
+    paint();
+    try { localStorage.setItem("resolveiq-theme", mode); } catch { /* storage may be blocked */ }
+    if (mode !== "system") return;
+    const q = darkQuery();
+    q?.addEventListener?.("change", paint);        // follow the OS live while "system" is picked
+    return () => q?.removeEventListener?.("change", paint);
+  }, [mode]);
+  const move = (dir: number) => {
+    const i = THEMES.findIndex(([m]) => m === mode);
+    setMode(THEMES[(i + dir + THEMES.length) % THEMES.length][0]);
+  };
+  return (
+    <div className="theme-toggle" role="radiogroup" aria-label="Colour theme"
+      onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(1); } if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(-1); } }}>
+      {THEMES.map(([m, icon, label]) => (
+        <button key={m} type="button" role="radio" aria-checked={mode === m} aria-label={label} title={label}
+          tabIndex={mode === m ? 0 : -1} onClick={() => setMode(m)}>
+          <Icon name={icon} size={15} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** Render expandable policy citations, with the first citation optionally open by default. */

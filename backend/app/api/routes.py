@@ -10,6 +10,8 @@ from app.ai.llm import describe as llm_describe
 from app.ai.llm import factory as llm_factory
 from app.config import DATA_DIR, settings
 from app.db import get_db, one, rows
+from app.ai.reply import tracking_text
+from app.domain.facts import load_order
 from app.domain.params import load_params
 from app.security import check_password, current_user, make_token, require_role
 from app.ai.llm import cache as llm_cache
@@ -135,13 +137,24 @@ def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_d
         raise HTTPException(404, "Ticket not found")   # 404, not 403: don't reveal it exists
     t["messages"] = rows(db, "SELECT sender, body, created_at FROM messages WHERE ticket_id=:t ORDER BY id", t=tid)
     t["actions"] = rows(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t ORDER BY id", t=tid)
+    t["details"] = _order_details(db, t["order_id"], t["customer_id"]) if t["order_id"] else None
     if user["role"] != "CUSTOMER":
         t["agent_cap_inr"] = load_params().agent_approval_cap_inr
     if user["role"] == "CUSTOMER":   # internal analysis stays with staff
         t.pop("analysis", None)
         if t.get("decision"):
-            t["decision"] = {k: t["decision"][k] for k in ("outcome", "action", "amount")}
+            t["decision"] = {k: t["decision"].get(k) for k in ("outcome", "action", "amount", "refund_method")}
     return t
+
+
+def _order_details(db: Session, order_id: str, customer_id: str) -> dict | None:
+    """What the customer may see about the ticket's order: items, payment, delivery and where the parcel is."""
+    o = load_order(db, order_id)
+    if not o or o.customer_id != customer_id:      # never show another customer's order
+        return None
+    return {"items": ", ".join(i.name + (f" ×{i.qty}" if i.qty > 1 else "") for i in o.items), "paid_inr": o.paid,
+            "payment_mode": o.payment_mode, "order_status": o.status, "promised_by": o.promised_by,
+            "delivered_at": o.delivered_at, "tracking": tracking_text(o, settings.app_now)}
 
 
 def _pending_action(db: Session, tid: str) -> dict:

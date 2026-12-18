@@ -1,5 +1,5 @@
 /** Customer workflows for choosing orders, filing complaints, and tracking tickets. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, day, post, rs, type Order, type Ticket, type TicketRow, type User } from "../api";
 import type { Go } from "../App";
 import { Badge, Button, Citations, Icon, Markdown, Progress, StatusBadge, progressFor } from "../ui";
@@ -27,29 +27,78 @@ export function OrderCard({ order, selected, onClick }: { order: Order; selected
 }
 
 /* ---------- result card (used after sending and on the ticket page) ---------- */
+const ACTION_LABEL: Record<string, string> = {
+  REFUND: "refund", "REFUND+VOUCHER": "refund + delay voucher", VOUCHER: "delay voucher", REPLACEMENT: "Free replacement",
+  CANCEL: "cancellation", INFO: "Update shared", STATUS_UPDATE: "Refund already in progress", NONE: "No action needed",
+};
 /** Derive a concise customer-facing outcome summary from a ticket's status and decision. */
 function summaryOf(t: Ticket): { head: string; sub: string } {
   const d = t.decision;
   const sub = t.status === "PENDING_APPROVAL" ? "Awaiting team confirmation" : t.status === "RESOLVED" ? "Completed" : t.status === "ESCALATED" ? "A specialist will review this" : "In progress";
   if (!d || t.status === "ESCALATED") return { head: "Sent to a specialist", sub };
-  const act = d.action.toLowerCase();
-  if (d.amount > 0) return { head: `${rs(d.amount)} ${act === "refund" ? "refund" : act}`, sub };
-  return { head: act === "none" ? "No action needed" : act.charAt(0).toUpperCase() + act.slice(1), sub };
+  const label = ACTION_LABEL[d.action] ?? (d.action.startsWith("DENY") ? "Not covered by policy" : d.action.toLowerCase());
+  return { head: d.amount > 0 ? `${rs(d.amount)} ${label}` : label.charAt(0).toUpperCase() + label.slice(1), sub };
 }
 
-/** Present a ticket's status, proposed result, reply, and any cited policy sections. */
+const NEXT: Record<string, string> = {
+  PENDING_APPROVAL: "A team member confirms it, usually within 24 hours. We'll message you here.",
+  ESCALATED: "A specialist will look into it personally and reply in this chat.",
+  RESOLVED: "Nothing more is needed from you.",
+};
+const WHO: Record<string, string> = { CUSTOMER: "You", AI: "ResolveIQ", AGENT: "Support team" };
+const time = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The ticket as a chat: the customer's message, ResolveIQ's reply and any later updates from the team. */
+export function Chat({ t }: { t: Ticket }) {
+  const msgs = t.messages?.length ? t.messages
+    : [{ sender: "CUSTOMER", body: t.message, created_at: t.created_at }, ...(t.reply ? [{ sender: "AI", body: t.reply, created_at: t.created_at }] : [])];
+  return (
+    <div className="chat" aria-label="Conversation">
+      {msgs.map((m, i) => {
+        const me = m.sender === "CUSTOMER";
+        return (
+          <div className={`bubble-row ${me ? "me" : "them"}`} key={i}>
+            {!me && <span className={`avatar ${m.sender === "AI" ? "ai" : "team"}`}>{m.sender === "AI" ? "R" : "S"}</span>}
+            <div className="bubble"><small>{WHO[m.sender] ?? m.sender} · {time(m.created_at)}</small><Markdown text={m.body} /></div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The facts behind the reply: order, delivery, outcome, next step and the policy used. */
+export function Details({ t }: { t: Ticket }) {
+  const s = summaryOf(t), o = t.details, d = t.decision;
+  const rows: [string, ReactNode][] = [
+    ["Outcome", <><b>{s.head}</b><StatusBadge status={t.status} /></>],
+    ["Next step", NEXT[t.status] ?? "We're working on it."],
+    ...(o ? [
+      ["Order", <><code>{t.order_id}</code> {o.items}</>],
+      ["Paid", `${rs(o.paid_inr)} · ${o.payment_mode}`],
+      ["Delivery", o.tracking ? o.tracking.charAt(0).toUpperCase() + o.tracking.slice(1) : `Due ${day(o.promised_by)}`],
+    ] as [string, ReactNode][] : []),
+    ...(d?.refund_method && d.amount > 0 ? [["Refund to", REFUND_TO[d.refund_method] ?? d.refund_method]] as [string, ReactNode][] : []),
+  ];
+  return (
+    <div className="details">
+      <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {t.citations && t.citations.length > 0 && <div className="policy-block"><p className="section-label">Policy used</p><Citations items={t.citations} firstOpen={false} /></div>}
+    </div>
+  );
+}
+const REFUND_TO: Record<string, string> = {
+  ORIGINAL_METHOD: "Original payment method", "BANK_TRANSFER|STORE_CREDIT": "Bank transfer or store credit", GIFT_CARD: "Gift card",
+};
+
+/** Right after sending: the conversation so far, the progress and the details, on one card. */
 export function ResultCard({ t, goTickets }: { t: Ticket; goTickets?: () => void }) {
-  const s = summaryOf(t);
   return (
     <section className="result-card">
-      <div className="result-top"><StatusBadge status={t.status} dot /><code>Ticket {t.ticket_id}</code></div>
-      <div className="result-summary">
-        <div><span>{t.status === "PENDING_APPROVAL" ? "PROPOSED RESOLUTION" : "OUTCOME"}</span><h2>{s.head}</h2><p>{s.sub}</p></div>
-        {goTickets && <Button kind="secondary" onClick={goTickets}>View ticket</Button>}
-      </div>
+      <div className="result-top"><StatusBadge status={t.status} dot /><code>Ticket {t.ticket_id}</code>
+        {goTickets && <Button kind="secondary" onClick={goTickets}>Open ticket</Button>}</div>
       <Progress current={progressFor(t.status)} />
-      <div className="reply"><span className="ai-label">REPLY FROM RESOLVEIQ</span><Markdown text={t.reply ?? ""} /></div>
-      {t.citations && t.citations.length > 0 && <div className="policy-block"><p className="section-label">POLICY USED</p><Citations items={t.citations} /></div>}
+      <div className="convo"><Chat t={t} /><Details t={t} /></div>
     </section>
   );
 }
@@ -208,9 +257,12 @@ export function TicketDetail({ id, go }: { id: string; go: Go }) {
       <button className="back-link" onClick={() => go("tickets")}>← Back to my tickets</button>
       <div className="detail-title"><div><StatusBadge status={t.status} /><h1>Ticket <code>{t.ticket_id}</code></h1><p>Created {day(t.created_at)} · {t.order_id ? `Order ${t.order_id}` : "No specific order"}</p></div></div>
       <div className="ticket-detail-grid">
-        <section className="card detail-main"><h2>Your complaint</h2><blockquote>{t.message}</blockquote><ResultCard t={t} /></section>
-        <aside className="card timeline"><h3>Timeline</h3>
+        <section className="card detail-main"><h2>Conversation</h2><Progress current={progressFor(t.status)} /><Chat t={t} /></section>
+        <aside className="ticket-side">
+        <section className="card"><h3>Details</h3><Details t={t} /></section>
+        <section className="card timeline"><h3>Timeline</h3>
           {steps.map(([x, done, sub], i) => <div className={done ? "done" : ""} key={x}><span><Icon name={done ? "check" : i === 4 ? "file" : "clock"} size={13} /></span><p><b>{x}</b><small>{sub}</small></p></div>)}
+        </section>
         </aside>
       </div>
     </div>

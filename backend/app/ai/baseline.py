@@ -51,17 +51,20 @@ def extract(text: str, injection: bool = False) -> Extraction:
               r"ordered .* got", r"ordered .* received", r"variant", r"someone else'?s parcel", r"missing", r"sirf \d"):
         cat = "WRONG_ITEM"
     elif _has(t, r"arrived (shattered|cracked|broken|chipped)", r"shattered", r"cracked", r"crack", r"chipped", r"crushed", r"broken",
-              r"\btorn\b", r"\btear\b", r"dented", r"leaking all over", r"spilled", r"bent", r"toota", r"in transit", r"hole and stains"):
+              r"\btorn\b", r"\btear\b", r"dented", r"leaking all over", r"spilled", r"bent", r"toota", r"in transit", r"hole and stains",
+              r"\btoo?t (gaya|gayi|gaye)\b", r"\btuta\b", r"\bphat (gaya|gayi)\b"):
         cat = "PRODUCT_DAMAGED"
     elif _has(t, r"stopped working", r"not working", r"not (heating|charging|turning on|holding)", r"dead pixel", r"no sound",
               r"defect", r"flicker", r"restart", r"died", r"dead\b", r"leaks", r"noise", r"error e\d", r"drift", r"overheat", r"caught fire",
               r"swell", r"shock", r"spark", r"smoke", r"melted", r"lines on the screen", r"black", r"cold air", r"switch(es|ing)? off",
-              r"charge hi nahi", r"keeps", r"fungus"):
+              r"charge hi nahi", r"keeps", r"fungus",
+              r"\bkharab\b", r"kaam nahi kar", r"chal nahi (raha|rahi|rahe)", r"band ho (gaya|gayi)", r"on nahi ho"):
         cat = "PRODUCT_DEFECTIVE"
-    elif _has(t, r"return", r"send it back", r"wapas", r"don'?t like", r"didn'?t like", r"didn'?t suit", r"doesn'?t fit", r"changed my mind"):
+    elif _has(t, r"return", r"send it back", r"(?<!paise )(?<!paisa )\bwapas", r"don'?t like", r"didn'?t like", r"didn'?t suit", r"doesn'?t fit", r"changed my mind"):
         cat = "RETURNS"
     elif _has(t, r"deliver", r"where is (it|my)", r"tracking", r"late\b", r"\barrive", r"courier", r"parcel", r"package", r"shipping",
-              r"out for delivery", r"kab tak", r"aayega", r"\border\b.*(lost|stuck)"):
+              r"out for delivery", r"kab tak", r"aayega", r"\border\b.*(lost|stuck)",
+              r"\bkahan hai\b", r"nahi (aaya|mila|pahuncha|bheja)", r"aane mein", r"\bder\b", r"\btrack"):
         cat = "DELIVERY"
     elif _has(t, r"log ?in", r"password", r"account", r"otp", r"email", r"phone number", r"address on file"):
         cat = "ACCOUNT"
@@ -71,7 +74,8 @@ def extract(text: str, injection: bool = False) -> Extraction:
     # intent
     if cat == "ACCOUNT":
         intent = "ACCOUNT_ISSUE"
-    elif _has(t, r"\?$", r"^(what|how|do|does|can|is|are|which)\b") and not _has(t, r"refund|replace|cancel|my order|charged"):
+    elif _has(t, r"\?$", r"^(what|how|do|does|can|is|are|which)\b") and not _has(
+            t, r"refund|replace|cancel|my order|charged", r"\b(mera|meri|mujhe|chahiye|karna hai|kya karu|kahan)\b"):
         intent = "GENERAL_INQUIRY"
     elif cat == "CANCELLATION":
         intent = "CANCEL_ORDER"
@@ -82,14 +86,17 @@ def extract(text: str, injection: bool = False) -> Extraction:
     elif cat == "RETURNS":
         intent = "RETURN_REQUEST"
     elif cat == "DELIVERY":
-        intent = "REFUND_REQUEST" if _has(t, r"refund") else ("DELIVERY_DELAY" if _has(t, r"late", r"supposed to", r"promised", r"past the date", r"days?\b") else "DELIVERY_STATUS")
+        intent = "REFUND_REQUEST" if _has(t, r"refund", r"pais[ae] wapas") else (
+            "DELIVERY_DELAY" if _has(t, r"late", r"supposed to", r"promised", r"past the date", r"days?\b", r"\bdin\b", r"\bder\b")
+            else "DELIVERY_STATUS")
     elif cat == "OTHER" and not _has(t, r"refund", r"broken", r"money"):
         intent = "OTHER"
     else:
         intent = "REFUND_REQUEST"
 
     # sentiment
-    if "ABUSIVE" in flags or _has(t, r"!!", r"now\b.*$", r"pathetic", r"worst", r"joke of", r"[A-Z]{5,}") or re.search(r"[A-Z]{6,}", text):
+    if "ABUSIVE" in flags or _has(t, r"!!", r"now\b.*$", r"pathetic", r"worst", r"joke of", r"[A-Z]{5,}", r"bakwas", r"beka+r\b") \
+            or re.search(r"[A-Z]{6,}", text):
         sentiment = "ANGRY"
     elif _has(t, r"thank", r"appreciated", r"works perfectly"):
         sentiment = "POSITIVE"

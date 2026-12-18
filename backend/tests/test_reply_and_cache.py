@@ -140,3 +140,53 @@ def test_missing_ticket_id_is_added_by_code_not_rejected():
     text, meta = draft(QUEUED_REFUND, "QUEUED", "Hi {{NAME}}, you qualify for a refund of {{AMOUNT}}; a team member "
                                                 "will confirm it and update you {{UPDATE_TIME}}.")
     assert meta["source"] == "llm:fake/model" and text.endswith("Your ticket number is T-5531.")
+
+
+# ---- delivery: where the parcel is, and status updates ----------------------------------------
+from datetime import date, datetime
+
+from app.ai.reply import tracking_text
+from app.domain.facts import OrderFacts, Shipment
+
+NOW = datetime(2026, 11, 4, 12)
+IN_TRANSIT = OrderFacts("ORD-1", "C-1", "SHIPPED", "UPI", 999, 0, date(2026, 11, 1), None, (), (),
+                        Shipment("IN_TRANSIT", date(2026, 11, 1), datetime(2026, 11, 3, 9), "Pune hub"), ())
+INFO = {"outcome": "AUTO_RESOLVE", "action": "INFO", "amount": 0, "refund_method": None, "reasons": ["3 days late"]}
+
+
+def test_tracking_text_says_where_and_how_late():
+    assert tracking_text(IN_TRANSIT, NOW) == "in transit, last scanned at Pune hub on 3 Nov, 3 days past the promised date"
+    assert tracking_text(None, NOW) is None
+
+
+def test_voucher_reply_answers_where_is_my_order():
+    t = tracking_text(IN_TRANSIT, NOW)
+    text, meta = reply_llm.draft_reply("Esha", DONE_VOUCHER, "EXECUTE", CITES, "T-5531", "where is my order", use_llm=False, tracking=t)
+    assert "₹100" in text and "last scanned at Pune hub on 3 Nov" in text
+    text, meta = reply_llm.draft_reply("Esha", DONE_VOUCHER, "EXECUTE", CITES, "T-5531", "where is my order", tracking=t,
+                                       client=FakeLLM("Hi {{NAME}}, sorry your order is running late. We've arranged a "
+                                                      "delivery-delay voucher of {{AMOUNT}}, and your parcel is {{TRACKING}}."))
+    assert meta["source"] == "llm:fake/model" and "Pune hub on 3 Nov" in text and "T-5531" in text
+
+
+def test_status_update_may_be_drafted_but_not_promise_compensation_or_a_day():
+    t = tracking_text(IN_TRANSIT, NOW)
+    ok = "Hi {{NAME}}, I've checked and your parcel is {{TRACKING}}. Sorry for the wait; we're keeping an eye on it."
+    text, meta = reply_llm.draft_reply("Esha", INFO, "NONE", [], "T-1", "kahan hai mera order", tracking=t, client=FakeLLM(ok))
+    assert meta["source"] == "llm:fake/model" and meta["situation"] == "UPDATE" and "Pune hub" in text
+    for bad, why in [("Hi {{NAME}}, your parcel is {{TRACKING}} and we'll add compensation. Ticket {{TICKET_ID}}.", "remedy"),
+                     ("Hi {{NAME}}, your parcel is {{TRACKING}} and arrives tomorrow. Ticket {{TICKET_ID}}.", "predicts")]:
+        _, meta = reply_llm.draft_reply("Esha", INFO, "NONE", [], "T-1", "m", tracking=t, client=FakeLLM(bad))
+        assert meta["source"] == "template" and why in meta["reason"]
+
+
+def test_hinglish_complaints_are_read_by_the_keyword_fallback():
+    from app.ai import baseline
+    from app.ai.preprocess import NOT_RECEIVED
+    for msg, intent, cat in [("Ek earbud 5 din mein kharab ho gaya. Mujhe paise wapas chahiye.", "REFUND_REQUEST", "PRODUCT_DEFECTIVE"),
+                             ("Mera order 3 din late hai, kahan hai?", "DELIVERY_DELAY", "DELIVERY"),
+                             ("Kurta pasand nahi aaya, wapas karna hai", "RETURN_REQUEST", "RETURNS"),
+                             ("Speaker chal nahi raha", "REFUND_REQUEST", "PRODUCT_DEFECTIVE")]:
+        e = baseline.extract(msg)
+        assert (e.intent, e.category) == (intent, cat), msg
+    assert NOT_RECEIVED.search("Order delivered dikha raha hai par mila hi nahi")
