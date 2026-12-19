@@ -974,3 +974,26 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
 .evidence-hint { grid-column: 1 / -1; margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); }
 .evidence-check { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: var(--purple-soft); font-size: 13px; line-height: 1.45; }
 .evidence-check > svg { flex: none; margin-top: 2px; color: var(--purple); }
+
+/* ---- text never spills out of its box ------------------------------------------------------------
+   Grid and flex children default to "never narrower than my longest word", so a long model name or an
+   ID like PRODUCT_DAMAGED pushed past its column and was drawn over the next one. These let boxes shrink
+   and let long words wrap. (Kept last so it wins; no grid columns are redefined, so media queries still apply.) */
+body { overflow-wrap: break-word; }
+.badge { white-space: normal; max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; text-align: left; }
+.badge.long { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.login-main > *, .login-panels > *, .complaint-grid > *, .ticket-detail-grid > *, .three-panels > *, .convo > *,
+.eval-grid > *, .settings-grid > *, .kpi-grid > *, .account-card > *, .channel-card > button > *, .checks > div > *,
+.citation > button > *, .ticket-list > button > *, .rule-row > *, .understood-grid > *, .action-buttons > div > *,
+.bar-row > *, .bar-pair > *, .bar-pair .bar > *, .section-title > *, .section-title > div > *, .selected-order > *,
+.page-heading > *, .evidence-row > *, .thread > div > p, .details dd, .details dt, .subhead > *, .approval-info > div > * { min-width: 0; }
+.thread > div > span, .rule-icon, .avatar { flex: none; }
+.rule-row { grid-template-columns: auto 56px minmax(0, 1fr) auto; align-items: start; }
+.rule-row > .rule-icon, .rule-row > .badge { margin-top: 1px; }
+.rule-row code, .rule-row b, .rule-row small, .understood-grid b, .thread p, .customer-message p,
+.citation > button, .proposed h1, .evidence-row b, .selected-order > span:last-child, td { overflow-wrap: anywhere; }
+.subhead, .confidence > span, .approval-info > div { flex-wrap: wrap; gap: 6px 12px; }
+.page-heading, .section-title { flex-wrap: wrap; row-gap: 12px; }
+.approval-info b { text-align: right; margin-left: auto; }
+.understood-grid b { text-transform: capitalize; }
+.field-label .badge { margin-left: 0; }

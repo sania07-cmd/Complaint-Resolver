@@ -28,8 +28,8 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
 }
 
 /** Wrap content in the shared badge style for a semantic visual tone. */
-export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
-  return <span className={`badge ${tone}`}>{children}</span>;
+export function Badge({ children, tone = "neutral", long = false }: { children: ReactNode; tone?: string; long?: boolean }) {
+  return <span className={`badge ${tone}${long ? " long" : ""}`}>{children}</span>;
 }
 
 /** Render a consistently styled button with optional icon and click behavior. */

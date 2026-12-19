@@ -140,8 +140,8 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           <div className="understood">
             <div className="subhead"><h3>AI understood</h3><SourceBadge a={a} /></div>
             <div className="understood-grid">
-              <span>Intent <b>{String(a.intent ?? "—")}</b></span><span>Category <b>{String(a.category ?? "—")}</b></span>
-              <span>Sentiment <b>{String(a.sentiment ?? "—")}</b></span><span>Risk flags <b className={flags.length ? "bad" : "ok"}>{flags.length ? flags.map(human).join(", ") : "None"}</b></span>
+              <span>Intent <b>{human(String(a.intent ?? "—"))}</b></span><span>Category <b>{human(String(a.category ?? "—"))}</b></span>
+              <span>Sentiment <b>{human(String(a.sentiment ?? "—"))}</b></span><span>Risk flags <b className={flags.length ? "bad" : "ok"}>{flags.length ? flags.map(human).join(", ") : "None"}</b></span>
             </div>
             <div className="confidence"><span>Confidence <b>{String(a.confidence_case ?? "—")}</b>{a.injection ? " · injection pattern flagged" : ""}{a.pii_masked ? " · PII masked" : ""}</span></div>
             {dropped.length > 0 && <p className="trace-note">Ignored LLM flags (quote not found in message): {dropped.map((f) => `${f.flag} ("${f.evidence}")`).join(" · ")}</p>}
@@ -193,8 +193,8 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
 function SourceBadge({ a }: { a: Record<string, unknown> }) {
   const src = String(a.source ?? "");
   const llm = (a.llm ?? {}) as { model?: string; latency_ms?: number; error?: string; cached?: boolean };
-  if (src.startsWith("llm:")) return <Badge tone="purple">{llm.model ?? src.slice(4)}{llm.cached ? " · cached" : llm.latency_ms != null ? ` · ${llm.latency_ms} ms` : ""}</Badge>;
-  if (src.includes("fallback")) return <span title={llm.error}><Badge tone="amber">keyword baseline · LLM fallback</Badge></span>;
+  if (src.startsWith("llm:")) return <Badge tone="purple" long>{llm.model ?? src.slice(4)}{llm.cached ? " · cached" : llm.latency_ms != null ? ` · ${llm.latency_ms} ms` : ""}</Badge>;
+  if (src.includes("fallback")) return <span title={llm.error}><Badge tone="amber" long>keyword baseline · LLM fallback</Badge></span>;
   return <Badge>{src || "keyword baseline"}</Badge>;
 }
 
@@ -233,8 +233,8 @@ function StatusBanner({ t, amount, actionName, overLimit, flags }: { t: Ticket; 
 function ReplyBadge({ a }: { a: Record<string, unknown> }) {
   const r = (a.reply ?? null) as { source?: string; reason?: string; model?: string; cached?: boolean; rejected_draft?: string } | null;
   if (!r?.source) return null;
-  if (r.source.startsWith("llm:")) return <Badge tone="purple">written by {r.source.slice(4)} · passed safety check{r.cached ? " · cached" : ""}</Badge>;
+  if (r.source.startsWith("llm:")) return <Badge tone="purple" long>written by {r.source.slice(4)} · passed safety check{r.cached ? " · cached" : ""}</Badge>;
   const rejected = (r.reason ?? "").startsWith("draft rejected") || (r.reason ?? "").startsWith("LLM error");
   return <span title={[r.reason, r.rejected_draft ? `Rejected draft: ${r.rejected_draft}` : ""].filter(Boolean).join("\n\n")}>
-    <Badge tone={rejected ? "amber" : "neutral"}>{rejected ? "template · LLM draft rejected" : "template"}</Badge></span>;
+    <Badge tone={rejected ? "amber" : "neutral"} long>{rejected ? "template · LLM draft rejected" : "template"}</Badge></span>;
 }
