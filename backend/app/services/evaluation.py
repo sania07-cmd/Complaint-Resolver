@@ -98,6 +98,7 @@ def classifier(extractor: str = "baseline", limit: int | None = None, workers: i
 
     from app.ai import extract_llm
     from app.ai.llm import describe, get_llm
+    from app.ai.llm.openai_compat import patient_rate_limits
 
     client = get_llm() if extractor == "llm" else None
     if extractor == "llm" and client is None:
@@ -119,7 +120,9 @@ def classifier(extractor: str = "baseline", limit: int | None = None, workers: i
             raise RuntimeError(f"stopping: the first {progress['done']} LLM calls all failed. "
                                f"Last error: {progress['last_error']}")
         t0 = time.perf_counter()
-        ex = extract_llm.extract(pre["text"], pre["injection"], client=client)
+        # Free tiers cap tokens per minute: wait out 429s (as pre-warm does) instead of scoring a fallback.
+        with patient_rate_limits(180):
+            ex = extract_llm.extract(pre["text"], pre["injection"], client=client)
         with lock:
             progress["done"] += 1
             failed = ex.source.startswith("keyword-baseline (fallback")
@@ -181,7 +184,7 @@ def start_llm_run(limit: int | None) -> bool:
 
         from app.db import SessionLocal
         try:
-            res = classifier("llm", limit, workers=2, state=LLM_RUN)
+            res = classifier("llm", limit, workers=1, state=LLM_RUN)    # one at a time: gentler on rate limits
             res["ran_at"] = datetime.now(timezone.utc).isoformat()
             res["limit"] = limit
             with SessionLocal() as db:

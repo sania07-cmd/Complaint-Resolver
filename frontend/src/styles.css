@@ -980,8 +980,10 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
    ID like PRODUCT_DAMAGED pushed past its column and was drawn over the next one. These let boxes shrink
    and let long words wrap. (Kept last so it wins; no grid columns are redefined, so media queries still apply.) */
 body { overflow-wrap: break-word; }
-.badge { white-space: normal; max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; text-align: left; }
-.badge.long { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.badge { flex: none; }                                  /* short labels (Pass, Resolved, free) never wrap or squeeze */
+.badge.long { white-space: normal; max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; text-align: left;
+  text-transform: none; letter-spacing: 0; font-weight: 600; flex: 0 1 auto; }
+td:has(> .badge:only-child) { width: 1%; white-space: nowrap; }
 .login-main > *, .login-panels > *, .complaint-grid > *, .ticket-detail-grid > *, .three-panels > *, .convo > *,
 .eval-grid > *, .settings-grid > *, .kpi-grid > *, .account-card > *, .channel-card > button > *, .checks > div > *,
 .citation > button > *, .ticket-list > button > *, .rule-row > *, .understood-grid > *, .action-buttons > div > *,

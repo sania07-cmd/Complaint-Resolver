@@ -86,6 +86,9 @@ export default function Evaluation() {
             </div>
             {c?.llm_run.error && <p className="inline-error">Last LLM run failed: {c.llm_run.error}</p>}
             {c?.llm && !running && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>LLM scored {c.llm.limit ? `the first ${c.llm.limit} messages of each split` : "all messages"} at {new Date(c.llm.ran_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{llm?.llm_fallbacks ? ` · ${llm.llm_fallbacks} fell back to the baseline` : ""}. The baseline bars are scored on the same messages.</p>}
+            {c?.llm && !running && llm && (llm.llm_fallbacks ?? 0) > llm.n * 0.1 && (
+              <div className="llm-result bad" role="alert">{llm.llm_fallbacks} of {llm.n} messages in this split fell back to the keyword baseline (model errors or rate limits), so the LLM bars mostly repeat the baseline. Run it again; cached answers are reused, so each run fills more in.</div>
+            )}
           </section>
           <section className="card eval-summary">
             <h2>Run summary</h2>
