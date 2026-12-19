@@ -42,22 +42,24 @@ def prewarm(db) -> dict:
     cases = demo_cases(db)
     with _lock:
         STATE.update(running=True, done=0, total=len(cases), llm_calls_cached=0, errors=[], finished_at=None)
+    from app.ai.llm.openai_compat import patient_rate_limits
     try:
-        for cid, msg, order_id in cases:
-            try:
-                a = analyze(db, cid, msg, order_id)
-                _, meta = reply_for(db, cid, a, "T-PREWARM")
-                cached = int(bool((a.ex.llm or {}).get("cached"))) + int(bool(meta.get("cached")))
-                reason = meta.get("reason") or ""
-                errs = [x for x in [(a.ex.llm or {}).get("error"),
-                                    reason if reason.startswith(("LLM error", "draft rejected", "no LLM")) else None] if x]
-            except Exception as e:                     # one bad case must not stop the rest
-                db.rollback()
-                cached, errs = 0, [f"{type(e).__name__}: {e}"]
-            with _lock:
-                STATE["done"] += 1
-                STATE["llm_calls_cached"] += cached
-                STATE["errors"] += [f"{cid} {order_id}: {x}"[:200] for x in errs]
+        with patient_rate_limits(300):
+            for cid, msg, order_id in cases:
+                try:
+                    a = analyze(db, cid, msg, order_id)
+                    _, meta = reply_for(db, cid, a, "T-PREWARM")
+                    cached = int(bool((a.ex.llm or {}).get("cached"))) + int(bool(meta.get("cached")))
+                    reason = meta.get("reason") or ""
+                    errs = [x for x in [(a.ex.llm or {}).get("error"),
+                                        reason if reason.startswith(("LLM error", "draft rejected", "no LLM")) else None] if x]
+                except Exception as e:                     # one bad case must not stop the rest
+                    db.rollback()
+                    cached, errs = 0, [f"{type(e).__name__}: {e}"]
+                with _lock:
+                    STATE["done"] += 1
+                    STATE["llm_calls_cached"] += cached
+                    STATE["errors"] += [f"{cid} {order_id}: {x}"[:200] for x in errs]
     finally:
         db.rollback()                                  # analyze() writes nothing; this just ends the transaction
         with _lock:

@@ -3,6 +3,9 @@
 Covers OpenRouter (default), OpenAI, Azure OpenAI, Groq, Together, Ollama, LM Studio, vLLM.
 Uses httpx directly, so no vendor SDK is needed.
 """
+import re
+import contextvars
+import contextlib
 import time
 
 import httpx
@@ -75,12 +78,23 @@ class OpenAICompatibleClient:
         if response_format:
             body["response_format"] = response_format
         t0 = time.perf_counter()
-        try:
-            r = self._http.post("/chat/completions", json=body)
-        except httpx.TimeoutException as e:
-            raise LLMError("timeout") from e
-        except httpx.HTTPError as e:
-            raise LLMError(f"network error: {type(e).__name__}") from e
+        waited = 0.0
+        while True:
+            try:
+                r = self._http.post("/chat/completions", json=body)
+            except httpx.TimeoutException as e:
+                raise LLMError("timeout") from e
+            except httpx.HTTPError as e:
+                raise LLMError(f"network error: {type(e).__name__}") from e
+            if r.status_code != 429:
+                break
+            # Rate limited (tokens/requests per minute): wait as long as the provider asks, within a budget.
+            # Live tickets get a short budget; pre-warm raises it with patient_rate_limits().
+            wait = retry_after_s(r)
+            if wait is None or waited + wait > RATE_LIMIT_BUDGET.get():
+                break
+            time.sleep(wait)
+            waited += wait
         ms = int((time.perf_counter() - t0) * 1000)
         if r.status_code >= 400:
             raise _HTTPStatus(r.status_code, _error_message(r))
@@ -99,6 +113,34 @@ class OpenAICompatibleClient:
         return LLMResult(text=text, provider=self.provider, model=data.get("model") or self.model, latency_ms=ms,
                          input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
                          json_mode=mode)
+
+
+RATE_LIMIT_BUDGET: contextvars.ContextVar[float] = contextvars.ContextVar("rate_limit_budget", default=8.0)
+
+
+@contextlib.contextmanager
+def patient_rate_limits(seconds: float = 300):
+    """Within this block, wait out 429s for up to `seconds` in total per call (used by pre-warm)."""
+    tok = RATE_LIMIT_BUDGET.set(seconds)
+    try:
+        yield
+    finally:
+        RATE_LIMIT_BUDGET.reset(tok)
+
+
+def retry_after_s(r: httpx.Response) -> float | None:
+    """Seconds to wait from a 429: the Retry-After header, else "try again in 7.5s" / "in 1m2.5s" in the message."""
+    h = r.headers.get("retry-after")
+    try:
+        if h is not None:
+            return min(max(float(h), 0.5), 120.0)
+    except ValueError:
+        pass
+    m = re.search(r"try again in (?:(\d+)m)?([\d.]+)(ms|s)", _error_message(r))
+    if not m:
+        return None
+    secs = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1) + 60 * int(m.group(1) or 0)
+    return min(max(secs + 0.3, 0.5), 120.0)
 
 
 def _error_message(r: httpx.Response) -> str:

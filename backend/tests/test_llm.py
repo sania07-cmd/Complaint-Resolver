@@ -252,3 +252,39 @@ def test_list_models_reports_a_refused_key(monkeypatch):
     monkeypatch.setattr(httpx, "get", lambda url, headers, timeout: R())
     with pytest.raises(LLMError, match="refused the key"):
         factory.list_models("openai_compatible", "https://api.groq.com/openai/v1", "bad")
+
+
+# ---- rate limits (429) --------------------------------------------------------------------------
+def test_429_is_waited_out_within_the_budget(monkeypatch):
+    import httpx
+
+    from app.ai.llm import openai_compat as oc
+    calls, slept = [], []
+    replies = [httpx.Response(429, headers={"retry-after": "2"}, json={"error": {"message": "rate limit"}}),
+               httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})]
+    c = oc.OpenAICompatibleClient(provider="openai_compatible", base_url="https://x.test/v1", model="m")
+    monkeypatch.setattr(c._http, "post", lambda *a, **k: calls.append(1) or replies.pop(0))
+    monkeypatch.setattr(oc.time, "sleep", slept.append)
+    assert c.complete_text("s", "u").text == "hi" and slept == [2.0] and len(calls) == 2
+
+
+def test_429_beyond_the_budget_fails_fast_unless_patient(monkeypatch):
+    import httpx
+
+    from app.ai.llm import LLMError
+    from app.ai.llm import openai_compat as oc
+    msg = {"error": {"message": "Rate limit reached for model on tokens per minute (TPM). Please try again in 1m2.5s."}}
+    r429 = httpx.Response(429, json=msg)
+    assert abs(oc.retry_after_s(r429) - 62.8) < 0.01
+    c = oc.OpenAICompatibleClient(provider="openai_compatible", base_url="https://x.test/v1", model="m")
+    slept = []
+    monkeypatch.setattr(oc.time, "sleep", slept.append)
+    monkeypatch.setattr(c._http, "post", lambda *a, **k: httpx.Response(429, json=msg))
+    with pytest.raises(LLMError, match="429"):
+        c.complete_text("s", "u")                      # live ticket: 62s > 8s budget, give up now
+    assert slept == []
+    replies = [httpx.Response(429, json=msg), httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})]
+    monkeypatch.setattr(c._http, "post", lambda *a, **k: replies.pop(0))
+    with oc.patient_rate_limits(300):                  # pre-warm: wait it out
+        assert c.complete_text("s", "u").text == "ok"
+    assert slept and abs(slept[0] - 62.8) < 0.01
