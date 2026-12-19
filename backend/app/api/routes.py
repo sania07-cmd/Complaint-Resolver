@@ -291,6 +291,12 @@ class EvalRunIn(BaseModel):
     limit: int | None = Field(default=30, ge=5, le=300)
 
 
+@router.post("/eval/classifier/llm/stop")
+def eval_classifier_llm_stop(user=Depends(require_role(*STAFF))):
+    """Stop the running LLM evaluation after its current call; the previous result is kept."""
+    return {"stopping": evaluation.stop_llm_run()}
+
+
 @router.post("/eval/classifier/llm")
 def eval_classifier_llm(body: EvalRunIn, user=Depends(require_role(*STAFF))):
     """Start scoring the configured LLM in the background; poll GET /eval/classifier for progress."""

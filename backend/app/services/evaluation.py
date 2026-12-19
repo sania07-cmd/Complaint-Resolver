@@ -116,6 +116,8 @@ def classifier(extractor: str = "baseline", limit: int | None = None, workers: i
         pre = preprocess(text_)
         if not client:
             return pre, extract(pre["text"], pre["injection"])
+        if progress.get("cancel"):
+            raise RuntimeError("stopped by a staff member")
         if progress["done"] >= 5 and progress["failed"] == progress["done"]:
             raise RuntimeError(f"stopping: the first {progress['done']} LLM calls all failed. "
                                f"Last error: {progress['last_error']}")
@@ -170,13 +172,23 @@ LLM_RUN: dict = {"running": False, "done": 0, "total": 0, "failed": 0, "last_err
 _run_lock = __import__("threading").Lock()
 
 
+def stop_llm_run() -> bool:
+    """Ask a running LLM evaluation to stop after the call in progress. Answers already cached are kept,
+    and the last finished result stays on the page. False if nothing is running."""
+    with _run_lock:
+        if not LLM_RUN["running"]:
+            return False
+        LLM_RUN["cancel"] = True
+        return True
+
+
 def start_llm_run(limit: int | None) -> bool:
     """Score the configured LLM in a background thread. False if a run is already going."""
     import threading
     with _run_lock:
         if LLM_RUN["running"]:
             return False
-        LLM_RUN.update(running=True, done=0, total=0, failed=0, last_error="", error=None)
+        LLM_RUN.update(running=True, done=0, total=0, failed=0, last_error="", error=None, cancel=False)
 
     def work():
         import json

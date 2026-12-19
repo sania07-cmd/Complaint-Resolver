@@ -12,7 +12,7 @@ type Row = {
 type Scen = { n: number; all_pass: number; by_check: Record<string, number>; unsafe_auto: number; outcomes: Record<string, number>; rows: Row[] };
 type Split = { n: number; intent: number; category: number; sentiment: number; priority: number; risk_flag_f1: number | null; injection_detection: number; llm_fallbacks?: number };
 type Scores = { validation: Split; test: Split };
-type LlmRun = { running: boolean; done: number; total: number; failed: number; last_error: string; error: string | null };
+type LlmRun = { running: boolean; done: number; total: number; failed: number; last_error: string; error: string | null; cancel?: boolean };
 type Cls = { baseline: Scores; llm: (Scores & { model: string; ran_at: string; limit: number | null }) | null; llm_run: LlmRun; llm_config: LlmInfo };
 const METRICS: [keyof Split, string][] = [["intent", "Intent"], ["category", "Category"], ["sentiment", "Sentiment"], ["priority", "Priority"], ["risk_flag_f1", "Risk-flag F1"], ["injection_detection", "Injection detected"]];
 
@@ -48,6 +48,11 @@ export default function Evaluation() {
     const id = window.setInterval(() => api<Cls>("/eval/classifier").then(setC).catch(() => {}), 2500);
     return () => window.clearInterval(id);
   }, [running]);
+  async function stopLlm() {
+    setErr("");
+    try { await post("/eval/classifier/llm/stop"); setC(await api<Cls>("/eval/classifier")); }
+    catch (x) { setErr((x as Error).message); }
+  }
   async function runLlm(limit: number | null) {
     setErr("");
     try { await post("/eval/classifier/llm", { limit }); setC(await api<Cls>("/eval/classifier")); }
@@ -79,12 +84,15 @@ export default function Evaluation() {
                 {llm && <div className="bar llm"><div className="track"><i style={{ width: `${Math.round(((llm[k] as number | null) ?? 0) * 100)}%` }} /></div><b>{pct(llm[k] as number | null)}</b></div>}
               </div></div>))}
             <div className="run-llm">
-              {running ? <span>Scoring the LLM… {c!.llm_run.done}/{c!.llm_run.total || "…"}{c!.llm_run.failed ? ` · ${c!.llm_run.failed} fell back` : ""}</span> : <>
+              {running ? <><span>Scoring the LLM… {c!.llm_run.done}/{c!.llm_run.total || "…"}{c!.llm_run.failed ? ` · ${c!.llm_run.failed} fell back` : ""}{c!.llm_run.cancel ? " · stopping after this message…" : ""}</span>
+                {!c!.llm_run.cancel && <Button kind="secondary" onClick={stopLlm}>Stop</Button>}</> : <>
                 <Button kind="secondary" disabled={!c?.llm_config.configured} onClick={() => runLlm(30)}>Score LLM · quick (30 + 30)</Button>
                 <Button kind="secondary" disabled={!c?.llm_config.configured} onClick={() => runLlm(null)}>Full (all 247)</Button>
                 <span>{c?.llm_config.configured ? `Model: ${llmLabel(c.llm_config)}` : "No LLM configured (Settings → AI model)"}</span></>}
             </div>
-            {c?.llm_run.error && <p className="inline-error">Last LLM run failed: {c.llm_run.error}</p>}
+            {c?.llm_run.error && !running && (c.llm_run.error.includes("stopped by")
+              ? <p className="muted" style={{ fontSize: 12 }}>The last run was stopped. The results shown are from the last run that finished.</p>
+              : <p className="inline-error">Last LLM run failed: {c.llm_run.error}</p>)}
             {c?.llm && !running && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>LLM scored {c.llm.limit ? `the first ${c.llm.limit} messages of each split` : "all messages"} at {new Date(c.llm.ran_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{llm?.llm_fallbacks ? ` · ${llm.llm_fallbacks} fell back to the baseline` : ""}. The baseline bars are scored on the same messages.</p>}
             {c?.llm && !running && llm && (llm.llm_fallbacks ?? 0) > llm.n * 0.1 && (
               <div className="llm-result bad" role="alert">{llm.llm_fallbacks} of {llm.n} messages in this split fell back to the keyword baseline (model errors or rate limits), so the LLM bars mostly repeat the baseline. Run it again; cached answers are reused, so each run fills more in.</div>
