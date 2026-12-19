@@ -23,7 +23,7 @@ A working slice of the real stack: **FastAPI + PostgreSQL 16 (pgvector) + React/
 | Message understanding | ✅ LLM via OpenRouter or any OpenAI-compatible API (configurable), keyword baseline as fallback |
 | Reply drafting | ⏳ Templates filled by code; LLM draft + safety check in Phase 5 |
 | Vector search (MiniLM in pgvector) + reranking | ⏳ Phase 4 (the `embedding` column already exists) |
-| Background jobs + live status (SSE), photo check, voice, Telegram | ⏳ Later phases |
+| Background jobs + live status (SSE), automatic photo analysis, Telegram | ⏳ Later phases |
 
 ## Run it
 
@@ -164,4 +164,4 @@ docker-compose.yml         db (pgvector) · api · web
 
 
 ## Design
-The UI follows the Figma Make prototype (top navigation, numbered steps, progress tracker, three-panel ticket review) and is wired to the live API. Light and dark themes are in the header. Photo upload and the Telegram channel are previews only; voice uses the browser speech API (Chrome or Edge); Settings is read-only.
+The UI follows the Figma Make prototype (top navigation, numbered steps, progress tracker, three-panel ticket review) and is wired to the live API. Light and dark themes are in the header. Customers can attach photos (JPG, PNG or WebP, up to 5 MB): every damage claim waits for one, then a person checks it. The Telegram channel is a preview only; voice uses the browser speech API (Chrome or Edge); Settings is read-only.

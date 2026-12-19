@@ -24,10 +24,13 @@ from app.domain.decision import Decision, decide
 from app.domain.execution import execution_mode
 from app.domain.facts import Extraction, OrderFacts, load_customer, load_order
 from app.domain.params import load_params
+from app.services import attachments
 from app.services.actions import execute
 from app.services.audit import record
 
-STATUS = {"AUTO_RESOLVE": "RESOLVED", "PENDING_APPROVAL": "PENDING_APPROVAL", "ESCALATE": "ESCALATED"}
+STATUS = {"AUTO_RESOLVE": "RESOLVED", "PENDING_APPROVAL": "PENDING_APPROVAL", "ESCALATE": "ESCALATED",
+          "NEEDS_INFO": "AWAITING_CUSTOMER"}
+NO_EXECUTION = {"NONE", "INFO", "STATUS_UPDATE", "REQUEST_PHOTO"}
 
 
 @dataclass
@@ -43,7 +46,7 @@ class Analysis:
     mode: str
 
 
-def analyze(db: Session, cid: str, message: str, order_id: str | None) -> Analysis:
+def analyze(db: Session, cid: str, message: str, order_id: str | None, has_photo: bool = False) -> Analysis:
     """Steps 3–11 with no writes: preprocess, ownership, understanding, rules, citations, execution mode."""
     p, now = load_params(), settings.app_now
     # 3 · preprocess
@@ -63,7 +66,7 @@ def analyze(db: Session, cid: str, message: str, order_id: str | None) -> Analys
         ex.confidence_case = "NOT_OWNER"
     # 8–10 · rules + decision table
     cust = load_customer(db, cid, order.order_id if order else None, now, p.repeat_claim_window_days)
-    d = decide(ex, order, cust, p, now)
+    d = decide(ex, order, cust, p, now, has_photo=has_photo)
     # 7 · policy citations (version in force at order date)
     at = one(db, "SELECT placed_at FROM orders WHERE order_id=:o", o=order.order_id)["placed_at"] if order else now
     cites = retrieve(db, pre["text"], ex.category, d.rule_fired, at)
@@ -80,8 +83,10 @@ def reply_for(db: Session, cid: str, a: Analysis, ticket_id: str) -> tuple[str, 
                        use_llm=not (a.ex.injection or a.not_owner), tracking=tracking)
 
 
-def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
-    """Create and resolve a complaint ticket, persisting each analysis and action stage."""
+def run(db: Session, user: dict, message: str, order_id: str | None, photo: tuple[bytes, str, str | None] | None = None) -> str:
+    """Create and resolve a complaint ticket, persisting each analysis and action stage.
+
+    photo: (bytes, content type, file name), already checked by attachments.decode."""
     now = settings.app_now
     cid = user["user_id"]
 
@@ -89,11 +94,13 @@ def run(db: Session, user: dict, message: str, order_id: str | None) -> str:
     tid = db.execute(text("""INSERT INTO tickets (customer_id, status, message, created_at, updated_at)
                              VALUES (:c,'OPEN',:m,:now,:now) RETURNING ticket_id"""),
                      {"c": cid, "m": message, "now": now}).scalar()
-    db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'CUSTOMER',:b,:now)"),
-               {"t": tid, "b": message, "now": now})
+    mid = db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'CUSTOMER',:b,:now) RETURNING id"),
+                     {"t": tid, "b": message, "now": now}).scalar()
     record(db, f"customer:{cid}", tid, "TICKET_CREATED", {"order_id": order_id})
+    if photo:
+        _attach(db, cid, tid, mid, photo)
     db.execute(text("UPDATE tickets SET status='ANALYZING' WHERE ticket_id=:t"), {"t": tid})
-    _resolve(db, tid, cid, order_id, analyze(db, cid, message, order_id))
+    _resolve(db, tid, cid, order_id, analyze(db, cid, message, order_id, has_photo=bool(photo)))
     db.commit()
     return tid
 
@@ -114,7 +121,7 @@ def _resolve(db: Session, tid: str, cid: str, order_id: str | None, a: Analysis)
                {"d": _j(dd), "r": d.rule_fired, "t": tid})
 
     # 12 · execute
-    if order is not None and d.action not in {"NONE", "INFO", "STATUS_UPDATE"} and not d.action.startswith("DENY"):
+    if order is not None and d.action not in NO_EXECUTION and not d.action.startswith("DENY"):
         item_id = next((i.order_item_id for i in order.items if i.name == d.item), None) if d.item else None
         act_id = db.execute(text("""INSERT INTO proposed_actions (ticket_id, order_id, order_item_id, action_type, amount_inr,
                                     refund_method, status, execution_mode) VALUES (:t,:o,:i,:a,:amt,:m,:s,:x) RETURNING id"""),
@@ -148,11 +155,20 @@ SMALL_TALK = re.compile(r"^\s*(ok(ay)?|k|thanks?( you)?( so much)?|thank u|thx|t
 HUMAN_OWNED = {"PENDING_APPROVAL": "the team member confirming it", "ESCALATED": "the specialist looking into it"}
 
 
-def follow_up(db: Session, user: dict, tid: str, message: str) -> None:
+def _attach(db: Session, cid: str, tid: str, message_id: int, photo: tuple[bytes, str, str | None]) -> int:
+    data, ctype, name = photo
+    aid = attachments.save(db, tid, message_id, data, ctype, name)
+    record(db, f"customer:{cid}", tid, "PHOTO_ATTACHED", {"attachment_id": aid, "bytes": len(data), "type": ctype})
+    return aid
+
+
+def follow_up(db: Session, user: dict, tid: str, message: str, photo: tuple[bytes, str, str | None] | None = None) -> None:
     """The customer replies in the ticket's thread.
 
     - A person already owns the ticket (waiting for approval, or with a specialist): the message joins the
       thread for them and ResolveIQ says so. The decision does not change.
+    - Waiting for a photo of the damage and one is attached: the original complaint is decided again, now
+      with the photo, so it goes to a person who checks it. Without a photo, ResolveIQ asks again.
     - "thanks" / "ok": a short acknowledgement.
     - Otherwise the ticket was settled automatically, so the follow-up runs through the same pipeline on the
       same order ("it says delivered but mila hi nahi" goes to a specialist). The usual guards still apply:
@@ -162,9 +178,11 @@ def follow_up(db: Session, user: dict, tid: str, message: str) -> None:
     t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t AND customer_id=:c FOR UPDATE", t=tid, c=cid)
     if t is None:
         raise LookupError(tid)
-    db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'CUSTOMER',:b,:now)"),
-               {"t": tid, "b": message, "now": now})
-    record(db, f"customer:{cid}", tid, "CUSTOMER_FOLLOW_UP", {"status": t["status"]})
+    mid = db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'CUSTOMER',:b,:now) RETURNING id"),
+                     {"t": tid, "b": message, "now": now}).scalar()
+    record(db, f"customer:{cid}", tid, "CUSTOMER_FOLLOW_UP", {"status": t["status"], "photo": bool(photo)})
+    if photo:
+        _attach(db, cid, tid, mid, photo)
 
     def say(body: str) -> None:
         db.execute(text("INSERT INTO messages (ticket_id, sender, body, created_at) VALUES (:t,'AI',:b,:now)"),
@@ -174,12 +192,19 @@ def follow_up(db: Session, user: dict, tid: str, message: str) -> None:
 
     name = user.get("first_name") or "there"
     if t["status"] in HUMAN_OWNED:
-        say(f"Thanks, {name}. I've added this to your ticket, and {HUMAN_OWNED[t['status']]} will see it. "
+        what = "your photo" if photo and not message else "this"
+        say(f"Thanks, {name}. I've added {what} to your ticket, and {HUMAN_OWNED[t['status']]} will see it. "
             f"We'll reply here.")
+    elif t["status"] == "AWAITING_CUSTOMER" and photo:
+        _resolve(db, tid, cid, t["order_id"], analyze(db, cid, t["message"], t["order_id"], has_photo=True))
+    elif t["status"] == "AWAITING_CUSTOMER" and (not message or SMALL_TALK.match(message)):
+        say(f"No problem, {name}. To check the damage I need a clear photo of it. Tap the camera button below to "
+            f"attach one, and a team member will review it.")
     elif SMALL_TALK.match(message):
         say(f"You're welcome, {name}! If anything else comes up with this order, just message here.")
     else:
-        _resolve(db, tid, cid, t["order_id"], analyze(db, cid, message, t["order_id"]))
+        _resolve(db, tid, cid, t["order_id"], analyze(db, cid, message, t["order_id"],
+                                                     has_photo=attachments.count(db, tid) > 0))
     db.commit()
 
 

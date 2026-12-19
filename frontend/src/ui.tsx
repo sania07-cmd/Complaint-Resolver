@@ -1,6 +1,6 @@
 /** Reusable visual components and display helpers shared across application pages. */
 import { useEffect, useState, type ReactNode } from "react";
-import type { Citation, TraceStep } from "./api";
+import { photoUrl, type Citation, type TraceStep } from "./api";
 
 /** Render the selected inline SVG path without loading external image assets. */
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -39,12 +39,14 @@ export function Button({ children, kind = "primary", icon, disabled, onClick, cl
 }
 
 const LABEL: Record<string, string> = {
-  RESOLVED: "Resolved", PENDING_APPROVAL: "Waiting for approval", ESCALATED: "With a specialist",
+  RESOLVED: "Resolved", PENDING_APPROVAL: "Waiting for approval", ESCALATED: "With a specialist", AWAITING_CUSTOMER: "Photo needed",
+  NEEDS_INFO: "Needs info",
   ANALYZING: "Analyzing", OPEN: "Open", IN_PROGRESS: "In progress", CLOSED: "Closed",
   AUTO_RESOLVE: "Auto-resolve", ESCALATE: "Escalate",
 };
 const TONE: Record<string, string> = {
   RESOLVED: "green", AUTO_RESOLVE: "green", PENDING_APPROVAL: "amber", ESCALATED: "risk", ESCALATE: "risk",
+  AWAITING_CUSTOMER: "purple", NEEDS_INFO: "purple",
 };
 /** Map a workflow status to its human-readable label and associated tone. */
 export function StatusBadge({ status, dot = false }: { status: string | null; dot?: boolean }) {
@@ -171,6 +173,20 @@ export function Progress({ current = 2 }: { current?: number }) {
   const steps = ["Received", "Understood", "Decided", "Done"];
   return <div className="progress">{steps.map((s, i) => <div className={`progress-step ${i <= current ? "active" : ""}`} key={s}><span className="dot" /><span>{s}</span>{i < steps.length - 1 && <i />}</div>)}</div>;
 }
+/** A ticket photo, loaded with the user's token; opens full size in a new tab. */
+export function Photo({ id, alt = "Attached photo" }: { id: number; alt?: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true, made: string | null = null;
+    photoUrl(id).then((u) => { made = u; if (live) setUrl(u); else URL.revokeObjectURL(u); }).catch(() => live && setFailed(true));
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [id]);
+  if (failed) return <span className="photo-thumb failed">Photo unavailable</span>;
+  return url ? <a className="photo-thumb" href={url} target="_blank" rel="noopener noreferrer" title="Open full size"><img src={url} alt={alt} /></a>
+    : <span className="photo-thumb loading" aria-label="Loading photo" />;
+}
+
 /** Translate a ticket status into the corresponding zero-based progress step. */
 export const progressFor = (status: string) => (status === "RESOLVED" || status === "CLOSED" ? 3 : status === "ANALYZING" || status === "OPEN" ? 1 : 2);
 

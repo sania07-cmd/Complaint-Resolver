@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, day, post, rs, type Ticket, type TicketRow, type User } from "../api";
 import type { Go } from "../App";
-import { Badge, Button, Citations, Icon, Markdown, StatusBadge, Trace, age, human, initials, slaTone } from "../ui";
+import { Badge, Button, Citations, Icon, Markdown, Photo, StatusBadge, Trace, age, human, initials, slaTone } from "../ui";
 
 const TABS = [
   { key: "PENDING_APPROVAL", label: "Pending approval" },
   { key: "ESCALATED", label: "Escalated" },
+  { key: "AWAITING_CUSTOMER", label: "Waiting on customer" },
   { key: "RESOLVED", label: "Auto-resolved" },
   { key: "", label: "All" },
 ];
@@ -113,11 +114,23 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           <div className="customer-message"><p>“{t.message}”</p></div>
           <h3>Order</h3>
           <div className="evidence-row"><div><b>{t.order_id ?? "No specific order"}</b>{d?.item && <small>{d.item}</small>}</div></div>
+          {(t.photos?.length || t.decision_rule === "R2") ? <>
+            <h3>Evidence <span className="evidence-count">{t.photos?.length ? `${t.photos.length} photo${t.photos.length > 1 ? "s" : ""}` : "none yet"}</span></h3>
+            {t.photos?.length ? (
+              <div className="evidence-photos">{t.photos.map((p) => (
+                <figure key={p.id}><Photo id={p.id} alt={`Customer's photo ${p.filename ?? ""}`} />
+                  <figcaption>{p.filename ?? "photo"} · {Math.max(1, Math.round(p.size_bytes / 1024))} KB · {age(p.created_at)} ago</figcaption></figure>))}
+                <p className="evidence-hint">Click a photo to open it full size. Check the damage matches the item and order before approving.</p>
+              </div>
+            ) : <p className="evidence-hint">The customer has been asked for a photo of the damage. Nothing can be approved until it arrives.</p>}
+          </> : null}
           <h3>Conversation</h3>
           <div className="thread">
             {t.messages.map((m, i) => {
               const s = m.sender.toLowerCase();
-              return <div key={i}><span className={s === "customer" ? "" : "ai-avatar"}>{s === "customer" ? "C" : s === "ai" ? "AI" : "A"}</span><p><b>{s}</b><small><Markdown text={m.body} inlineOnly /></small></p></div>;
+              return <div key={i}><span className={s === "customer" ? "" : "ai-avatar"}>{s === "customer" ? "C" : s === "ai" ? "AI" : "A"}</span><p><b>{s}</b>
+                {m.photos && m.photos.length > 0 && <span className="bubble-photos">{m.photos.map((p) => <Photo key={p} id={p} alt="Customer's photo" />)}</span>}
+                {m.body && <small><Markdown text={m.body} inlineOnly /></small>}</p></div>;
             })}
           </div>
         </section>
@@ -149,7 +162,7 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           {!isPending ? (
             <div className="approved-state">
               <span className={doneTone}><Icon name={t.status === "RESOLVED" ? "check" : "shield"} size={28} /></span>
-              <h2 className={doneTone}>{t.status === "RESOLVED" ? "Resolved" : t.status === "ESCALATED" ? "With a specialist" : human(t.status)}</h2>
+              <h2 className={doneTone}>{t.status === "RESOLVED" ? "Resolved" : t.status === "ESCALATED" ? "With a specialist" : t.status === "AWAITING_CUSTOMER" ? "Waiting for the customer's photo" : human(t.status)}</h2>
               <p>{amount > 0 ? `${rs(amount)} ${actionName}` : "No payout on this ticket."}{t.execution ? ` · execution ${t.execution.toLowerCase()}` : ""}</p>
               {t.actions.map((x) => <div key={x.id}><small>{x.action_type} · {x.status}</small>{x.refund_method && <code>{x.refund_method}</code>}</div>)}
               <Button kind="secondary" className="full" onClick={() => go("queue")}>Return to queue</Button>
@@ -157,6 +170,9 @@ export function StaffTicket({ id, user, go }: { id: string; user: User; go: Go }
           ) : <>
             <div className="proposed"><span>Proposed action</span><h1>{actionName.charAt(0).toUpperCase() + actionName.slice(1)}</h1><strong>{rs(amount)}</strong><p>{pending?.refund_method ? `to ${human(pending.refund_method)}` : d?.refund_method ? `to ${human(d.refund_method)}` : ""}</p></div>
             <div className="approval-info"><div><span>Approver needed</span><b>{human(t.approver_role ?? "Agent").replace(/^./, (c) => c.toUpperCase())}</b></div><div><span>Your limit</span><b className={overLimit ? "bad" : "ok"}>{user.role === "ADMIN" ? "No limit" : overLimit ? `${capText} · above limit` : `${capText} · within limit`}</b></div></div>
+            {t.photos && t.photos.length > 0 && (
+              <div className="evidence-check"><Icon name="camera" size={16} /><span><b>{t.photos.length} photo{t.photos.length > 1 ? "s" : ""} attached.</b> Review the evidence (left panel) before you approve.</span></div>
+            )}
             <div className="field-label">Reply sent to customer <ReplyBadge a={a} /><div className="reply" style={{ marginTop: 6 }}><Markdown text={t.reply ?? ""} /></div></div>
             <label className="field-label">Note <span>Required to reject</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add context for the audit log…" /></label>
             <div className="action-buttons">
@@ -193,6 +209,9 @@ function StatusBanner({ t, amount, actionName, overLimit, flags }: { t: Ticket; 
       ? `Rules approved ${amount > 0 ? `a ${rs(amount)} ` : ""}${actionName}. Cash refunds always need a person.`
       : `Rule ${t.decision_rule ?? "—"} needs a person to check this${why ? `: ${why}` : ""}.`;
     if (overLimit) detail += ` It is above your ${rs(t.agent_cap_inr ?? 0)} limit, so an admin must approve.`;
+  } else if (t.status === "AWAITING_CUSTOMER") {
+    tone = "amber"; title = "Waiting for the customer";
+    detail = `Rule ${t.decision_rule ?? "R2"}: a photo of the damage was requested. Nothing is decided or paid until it arrives and a person checks it.`;
   } else if (t.status === "ESCALATED") {
     tone = "red"; title = "With a specialist";
     detail = `Rule ${t.decision_rule ?? "—"}${flags.length ? `: ${flags.map(human).join(", ")}` : why ? `: ${why}` : ""}. No action was taken automatically.`;

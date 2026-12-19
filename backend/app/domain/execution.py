@@ -4,7 +4,7 @@ After the decision table says AUTO_RESOLVE, this chooses whether the action runs
 Non-cash fixes run at once; cash refunds go to a one-click approval queue unless the
 admin allows small automatic refunds (AUTO) or chooses SHADOW mode.
 """
-NON_CASH = {"REPLACEMENT", "VOUCHER", "CANCEL", "INFO", "STATUS_UPDATE", "DENY", "DENY+WARRANTY_GUIDANCE", "NONE"}
+NON_CASH = {"REQUEST_PHOTO", "REPLACEMENT", "VOUCHER", "CANCEL", "INFO", "STATUS_UPDATE", "DENY", "DENY+WARRANTY_GUIDANCE", "NONE"}
 
 
 def execution_mode(outcome: str, action: str, amount: int, mode: str, cap: int) -> str:

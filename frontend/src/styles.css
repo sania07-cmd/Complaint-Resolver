@@ -939,3 +939,38 @@ th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600;
 .model-picker-foot { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
 [data-theme="dark"] .model-picker { background: #24222a; border-color: #3a3642; box-shadow: none; }
 [data-theme="dark"] .model-picker-head input { border-color: #46424e; }
+/* ---- photos: in chat bubbles, staff thread, reply box ---- */
+.bubble-photos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.photo-thumb { display: block; width: 132px; height: 100px; border-radius: 10px; overflow: hidden; background: var(--soft); border: 1px solid var(--line); }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-thumb.loading { animation: photo-pulse 1.2s ease-in-out infinite; }
+.photo-thumb.failed { display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+@keyframes photo-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .photo-thumb.loading { animation: none; } }
+.bubble-row.me .photo-thumb { border-color: rgba(255, 255, 255, .35); }
+.thread .bubble-photos { margin: 6px 0; }
+.thread .photo-thumb { width: 160px; height: 120px; }
+.chat-reply .attach { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.chat-reply .attach:hover, .chat-reply .attach.on { background: var(--purple-soft); color: var(--purple); }
+.chat-reply .reply-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.attach-chip { display: flex; align-items: center; gap: 8px; padding: 4px 6px 2px; font-size: 12.5px; color: var(--muted); }
+.attach-chip img { width: 42px; height: 42px; object-fit: cover; border-radius: 7px; }
+.attach-chip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip button { border: 0; background: var(--soft); color: var(--ink); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.photo-ask { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding: 10px 12px; border-radius: 12px; background: var(--purple-soft); color: var(--ink); font-size: 13.5px; line-height: 1.45; }
+.photo-ask > svg { flex: none; color: var(--purple); }
+.photo-ask span { flex: 1; }
+.photo-ask b { margin-right: 4px; }
+.photo-ask .button { flex: none; }
+.review-banner.ok { background: var(--green-soft, #e8f6ee); color: var(--green, #1f7a4d); }
+[data-theme="dark"] .photo-thumb { border-color: #3a3642; }
+[data-theme="dark"] .attach-chip button { background: #34303d; }
+/* ---- staff: evidence photos on the review page ---- */
+.evidence-count { margin-left: 6px; font-size: 11.5px; font-weight: 600; color: var(--purple); background: var(--purple-soft); padding: 2px 8px; border-radius: 999px; letter-spacing: 0; }
+.evidence-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 6px; }
+.evidence-photos figure { margin: 0; }
+.evidence-photos .photo-thumb { width: 100%; height: 130px; }
+.evidence-photos figcaption { margin-top: 4px; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evidence-hint { grid-column: 1 / -1; margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); }
+.evidence-check { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: var(--purple-soft); font-size: 13px; line-height: 1.45; }
+.evidence-check > svg { flex: none; margin-top: 2px; color: var(--purple); }

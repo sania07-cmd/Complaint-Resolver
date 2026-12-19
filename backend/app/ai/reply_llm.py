@@ -13,6 +13,7 @@ Any rejection or error → the template reply, with the reason recorded on the t
 """
 import re
 
+from app.domain.decision import PHOTO_RECEIVED
 from app.ai import reply as templates
 from app.ai.llm import LLMClient, LLMError, get_llm
 from app.config import settings
@@ -57,11 +58,21 @@ def _situation(d: dict, mode: str, tracking: str | None = None) -> tuple[str, li
 
 def _base_situation(d: dict, mode: str, tracking: str | None) -> tuple[str, list[str], set[str]] | None:
     o, a = d["outcome"], d["action"]
+    if o == "NEEDS_INFO" and a == "REQUEST_PHOTO":
+        item = f" ({d['item']})" if d.get("item") else ""
+        return "PHOTO", [f"Say sorry that their item{item} arrived damaged.",
+                         "To go ahead we need a clear photo of the damage, and of the box if they still have it.",
+                         "They can attach it with the camera button in this chat.",
+                         "Once the photo arrives, a team member reviews it."], {"NAME", "TICKET_ID", "CITATION"}
     if o == "AUTO_RESOLVE" and a == "INFO" and tracking and not tracking.startswith("delivered"):
         return "UPDATE", ["Their parcel is {{TRACKING}}.", "Say sorry for the wait and that we are keeping an eye on it."], \
             {"NAME", "TICKET_ID", "CITATION", "TRACKING"}
     if o == "ESCALATE":
         return "ESCALATED", ["A support specialist will review the request personally and reply on the ticket."], {"NAME", "TICKET_ID", "CITATION"}
+    if o == "PENDING_APPROVAL" and PHOTO_RECEIVED in (d.get("reasons") or []):
+        return "PENDING", ["Thank them for the photo of the damage.",
+                           "A team member is reviewing it before the next step is confirmed.",
+                           "We will update the ticket soon."], {"NAME", "TICKET_ID", "CITATION"}
     if o == "PENDING_APPROVAL":
         return "PENDING", ["A specialist is reviewing the request before the next step is confirmed.",
                            "We will update the ticket soon."], {"NAME", "TICKET_ID", "CITATION"}
@@ -86,6 +97,7 @@ DONT = {
     "QUEUED": "say the payout or action has already happened; it is waiting for a person to confirm it",
     "DONE": "add any step, time or condition that isn't in the facts",
     "UPDATE": "offer any refund, voucher or compensation, or say when the parcel will arrive",
+    "PHOTO": "promise a refund, replacement or any outcome; a person decides after seeing the photo",
 }
 
 
@@ -126,7 +138,7 @@ def check(text: str, situation: str, allowed: set[str], action: str) -> str | No
     for pat in BANNED:
         if re.search(pat, rest):
             return f"contains banned content ({pat})"
-    if situation in {"ESCALATED", "PENDING", "QUEUED", "UPDATE"}:
+    if situation in {"ESCALATED", "PENDING", "QUEUED", "UPDATE", "PHOTO"}:
         for pat in PROMISES:
             if re.search(pat, rest):
                 return "promises an outcome that hasn't happened"
@@ -138,6 +150,10 @@ def check(text: str, situation: str, allowed: set[str], action: str) -> str | No
         return "suggests a specific remedy before any decision"
     if situation == "UPDATE" and re.search(r"\b(refund|replacement|voucher|compensat\w*|reimburs\w*)\b", rest):
         return "offers a remedy on a status update"
+    if situation == "PHOTO" and re.search(r"\b(refund|replacement|voucher|compensat\w*|reimburs\w*)\b", rest):
+        return "names a remedy before anyone has seen the photo"
+    if situation == "PHOTO" and not re.search(r"\bphoto|\bpicture|\bimage|\bpic\b", rest):
+        return "doesn't ask for the photo"
     if situation == "UPDATE" and re.search(r"\b(today|tomorrow|tonight|by (the )?end of)\b", rest):
         return "predicts when the parcel will arrive"
     return None

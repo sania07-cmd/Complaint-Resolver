@@ -54,7 +54,7 @@ sources:
 7. More than 3 refunds for this customer in the last 90 days → **PENDING_APPROVAL** (R17).
 8. Proposed refund above the auto cap → **PENDING_APPROVAL** (R13/R14).
 9. Sentiment ANGRY **and** (REPEAT_CONTACT or high value) → **PENDING_APPROVAL** (R20). Anger alone does not escalate.
-10. Damage claim above ₹2,000 (photo required) → **PENDING_APPROVAL** (R2).
+10. Damage claim (a photo is required for every claim): no photo yet → ask the customer for one (**NEEDS_INFO**, R2, checked right after the rules); photo received → **PENDING_APPROVAL** (R2), so a person checks the photo.
 11. Eligible, or information-only request fully answered → **AUTO_RESOLVE**.
 12. Ineligible → denial reply; **PENDING_APPROVAL** first if `review_denials` is true (R21).
 

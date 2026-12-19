@@ -10,6 +10,8 @@ from app.domain.params import Params
 from app.domain.rules import ELIGIBLE, INELIGIBLE, INFO, NEEDS_HUMAN, RuleResult, evaluate
 
 AUTO, PENDING, ESCALATE = "AUTO_RESOLVE", "PENDING_APPROVAL", "ESCALATE"
+NEEDS_INFO = "NEEDS_INFO"          # waiting for the customer (a photo of the damage)
+PHOTO_RECEIVED = "photo of the damage received"
 CASH_ACTIONS = {"REFUND", "REFUND+VOUCHER"}
 
 
@@ -38,8 +40,11 @@ def _approver(amount: int, p: Params) -> str:
     return "ADMIN" if amount > p.agent_approval_cap_inr else "AGENT"
 
 
-def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None, p: Params, now: datetime) -> Decision:
-    """Apply ordered safety and eligibility gates, returning at the first deciding condition."""
+def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None, p: Params, now: datetime,
+           has_photo: bool = False) -> Decision:
+    """Apply ordered safety and eligibility gates, returning at the first deciding condition.
+
+    has_photo: the ticket has a photo attached (a fact from the database, never from the message text)."""
     trace: list[dict] = []
 
     def gate(name: str, rule: str, fired: bool, note: str = "") -> bool:
@@ -88,6 +93,15 @@ def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None,
         gate("Rules need a human check", rr.rule or "—", True)
         return Decision(ESCALATE, rr.rule, rule_result=NEEDS_HUMAN, reasons=rr.reasons, trace=trace)
 
+    # 5b · R2 evidence: a damage claim needs a photo before anything else is decided
+    photo_rule = ("Damage claim needs a photo" if p.damage_photo_required_above_inr <= 0
+                  else f"Damage claim above ₹{p.damage_photo_required_above_inr:,} needs a photo")
+    if gate(f"{photo_rule}: none attached yet", "R2", rr.needs_photo and not has_photo, "ask the customer for one"):
+        return Decision(NEEDS_INFO, "R2", action="REQUEST_PHOTO", rule_result=rr.status, item=base["item"],
+                        reasons=[*rr.reasons, "waiting for a photo of the damage"], trace=trace)
+    if rr.needs_photo:
+        base["reasons"] = [*rr.reasons, PHOTO_RECEIVED]
+
     cash = rr.status == ELIGIBLE and rr.action in CASH_ACTIONS
     # 6 · R17 repeat claims
     if gate(f"More than {p.repeat_claim_max_refunds} refunds in {p.repeat_claim_window_days} days", "R17",
@@ -104,7 +118,7 @@ def decide(ex: Extraction, order: OrderFacts | None, cust: CustomerFacts | None,
     if gate("Angry and (repeat contact or high value)", "R20", angry and rr.status == ELIGIBLE):
         return Decision(PENDING, "R20", approver=_approver(rr.amount, p), trace=trace, **base)
     # 9 · R2 photo needed
-    if gate(f"Damage claim above ₹{p.damage_photo_required_above_inr:,} needs a photo", "R2", rr.needs_photo):
+    if gate(f"{photo_rule}: photo received, a person checks it", "R2", rr.needs_photo):
         return Decision(PENDING, "R2", approver=_approver(rr.amount, p), trace=trace, **base)
     # 10 · eligible or info
     if gate("Rules say eligible, or question answered", rr.rule or "—", rr.status in {ELIGIBLE, INFO}):

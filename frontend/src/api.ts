@@ -14,11 +14,50 @@ export type Ticket = {
   outcome: string | null; decision_rule: string | null; approver_role: string | null; execution: string | null;
   reply: string | null; created_at: string; citations: Citation[] | null; decision: Decision | null;
   analysis?: Record<string, unknown> | null;
-  messages: { sender: string; body: string; created_at: string }[];
+  messages: Message[];
   actions: { id: number; action_type: string; amount_inr: number; status: string; execution_mode: string; refund_method: string | null }[];
   agent_cap_inr?: number;   // staff only: the agent approval limit from policy_params.json
+  photos?: { id: number; filename: string | null; content_type: string; size_bytes: number; created_at: string }[];
   details?: OrderDetails | null;
 };
+/** One chat message; photos are attachment ids (fetch them with photoUrl). */
+export type Message = { id?: number; sender: string; body: string; created_at: string; photos?: number[] };
+/** A photo ready to send: base64 data and the original file name. */
+export type PhotoPayload = { data_b64: string; name: string };
+
+/** Fetch a ticket photo with the bearer token and return a local object URL (revoke it when done). */
+export async function photoUrl(id: number): Promise<string> {
+  const res = await fetch(`/api/attachments/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(`Photo unavailable (${res.status})`);
+  return URL.createObjectURL(await res.blob());
+}
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** Read a chosen image for upload. Large phone photos are scaled down to 1600 px (JPEG) so they stay well
+ *  under the 5 MB limit; the server still checks the type and size itself. */
+export async function toPhoto(file: File): Promise<PhotoPayload> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Please choose a JPG, PNG or WebP photo.");
+  let blob: Blob = file;
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    if (scale < 1 || file.size > 1.5 * 1024 * 1024) {
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      blob = await new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("Couldn't read that photo."))), "image/jpeg", 0.85));
+    }
+    img.close();
+  } catch { /* keep the original file; the size check below still applies */ }
+  if (blob.size > MAX_PHOTO_BYTES) throw new Error("That photo is too large. Please use one under 5 MB.");
+  const data_b64 = await new Promise<string>((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error("Couldn't read that photo."));
+    r.readAsDataURL(blob);
+  });
+  return { data_b64, name: file.name.slice(0, 120) };
+}
+
 /** What the customer may see about a ticket's order (from the API, owner only). */
 export type OrderDetails = {
   items: string; paid_inr: number; payment_mode: string; order_status: string;

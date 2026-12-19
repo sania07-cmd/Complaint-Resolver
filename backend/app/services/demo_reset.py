@@ -2,7 +2,7 @@
 
 Clears every ticket, message, proposed action, voucher and audit entry, and reloads the store
 tables (users, orders, payments, shipments, refunds, ...) from the CSVs. Ticket and refund
-numbers restart (T-5531, RF-8800). Kept as they are: the policy KB, the frozen golden copy used by
+numbers restart (T-5531, RF-8800). The policy text is reloaded from the files. Kept as they are: the frozen golden copy used by
 the evaluation, the AI model settings, and the LLM cache (so a pre-warm survives).
 
 The audit log is append-only during normal use; a reset is the one deliberate exception, and the
@@ -11,9 +11,9 @@ new chain starts with a DEMO_RESET entry naming who did it.
 import psycopg
 
 from app.services.audit import record_raw
-from seeds.seed import TABLES, load_csvs, pg_url
+from seeds.seed import TABLES, load_csvs, load_policies, pg_url
 
-APP_TABLES = ["audit_log", "vouchers", "proposed_actions", "messages", "tickets"]
+APP_TABLES = ["attachments", "audit_log", "vouchers", "proposed_actions", "messages", "tickets"]
 
 
 class Busy(Exception):
@@ -33,6 +33,8 @@ def reset(actor: str) -> dict:
         cur.execute("ALTER SEQUENCE ticket_seq RESTART WITH 5531")
         cur.execute("ALTER SEQUENCE refund_seq RESTART WITH 8800")
         load_csvs(cur, schemas=("public",))
+        cur.execute("TRUNCATE policy_chunks RESTART IDENTITY")   # reload policy text so citations match the files
+        load_policies(cur)
         record_raw(cur, actor, None, "DEMO_RESET", {"tables": APP_TABLES + TABLES})
         conn.commit()
     return {"ok": True, "cleared": APP_TABLES, "reloaded": TABLES}

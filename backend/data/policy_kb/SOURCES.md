@@ -341,7 +341,7 @@ These numbers come from your project documents, not from any dataset. State them
 | Param | Value | Defined in |
 |---|---|---|
 | `defective_window_days` | 10 | Explained Simply §5.1, R1 |
-| `damage_report_window_hours` / photo threshold | 48 h / ₹2,000 | R2 |
+| `damage_report_window_hours` / photo threshold | 48 h / every claim (₹0) | R2 |
 | `wrong_item_window_days`, `return_window_days` | 7 / 7 | R3, R4 |
 | `return_shipping_fee_inr` | ₹49 | R4 |
 | `delay_voucher_amount_inr` | ₹100 | R9 (threshold *days* are Olist-backed) |

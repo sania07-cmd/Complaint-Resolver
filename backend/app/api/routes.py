@@ -1,7 +1,7 @@
 """HTTP API. Routers stay thin: they check roles and call services."""
 import csv
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from app.domain.facts import load_order
 from app.domain.params import load_params
 from app.security import check_password, current_user, make_token, require_role
 from app.ai.llm import cache as llm_cache
-from app.services import evaluation, pipeline, prewarm
+from app.services import attachments, evaluation, pipeline, prewarm
 from app.services.actions import execute
 from app.services.audit import record, verify_chain
 
@@ -30,11 +30,29 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PhotoIn(BaseModel):
+    """One photo as base64 (or a data: URL). Its type is checked from the bytes, not from these fields."""
+
+    data_b64: str = Field(max_length=7_100_000)
+    name: str | None = Field(default=None, max_length=200)
+
+
+def _photo(p: PhotoIn | None) -> tuple[bytes, str, str | None] | None:
+    if p is None:
+        return None
+    try:
+        data, ctype = attachments.decode(p.data_b64)
+    except attachments.BadPhoto as e:
+        raise HTTPException(400, str(e))
+    return data, ctype, p.name
+
+
 class TicketIn(BaseModel):
-    """Complaint text and optional customer-selected order identifier."""
+    """Complaint text, optional customer-selected order identifier, and an optional photo."""
 
     message: str = Field(min_length=1, max_length=4000)
     order_id: str | None = None
+    photo: PhotoIn | None = None
 
 
 class LLMConfigIn(BaseModel):
@@ -108,7 +126,11 @@ def my_orders(user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_
 @router.post("/tickets")
 def create_ticket(body: TicketIn, user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
     """Run the complaint pipeline for a customer and return the resulting ticket details."""
-    tid = pipeline.run(db, user, body.message, body.order_id)
+    try:
+        tid = pipeline.run(db, user, body.message, body.order_id, _photo(body.photo))
+    except attachments.BadPhoto as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
     return get_ticket(tid, user, db)
 
 
@@ -135,8 +157,13 @@ def get_ticket(tid: str, user=Depends(current_user), db: Session = Depends(get_d
     t = one(db, "SELECT * FROM tickets WHERE ticket_id=:t", t=tid)
     if not t or (user["role"] == "CUSTOMER" and t["customer_id"] != user["user_id"]):
         raise HTTPException(404, "Ticket not found")   # 404, not 403: don't reveal it exists
-    t["messages"] = rows(db, "SELECT sender, body, created_at FROM messages WHERE ticket_id=:t ORDER BY id", t=tid)
+    t["messages"] = rows(db, """SELECT m.id, m.sender, m.body, m.created_at,
+                                       COALESCE((SELECT array_agg(a.id ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id),
+                                                '{}') AS photos
+                                FROM messages m WHERE m.ticket_id=:t ORDER BY m.id""", t=tid)
     t["actions"] = rows(db, "SELECT * FROM proposed_actions WHERE ticket_id=:t ORDER BY id", t=tid)
+    t["photos"] = rows(db, """SELECT id, filename, content_type, size_bytes, created_at FROM attachments
+                              WHERE ticket_id=:t ORDER BY id""", t=tid)       # evidence for the reviewer (no image bytes)
     t["details"] = _order_details(db, t["order_id"], t["customer_id"]) if t["order_id"] else None
     if user["role"] != "CUSTOMER":
         t["agent_cap_inr"] = load_params().agent_approval_cap_inr
@@ -166,16 +193,34 @@ def _pending_action(db: Session, tid: str) -> dict:
 class FollowUpIn(BaseModel):
     """A customer's reply in their ticket's thread."""
 
-    message: str = Field(min_length=1, max_length=1000)
+    message: str = Field(default="", max_length=1000)
+    photo: PhotoIn | None = None
+
+
+@router.get("/attachments/{aid}")
+def get_attachment(aid: int, user=Depends(current_user), db: Session = Depends(get_db)):
+    """A ticket photo, for the customer who owns the ticket or for staff. Served as an image, never as a page."""
+    a = one(db, """SELECT a.data, a.content_type, t.customer_id FROM attachments a
+                   JOIN tickets t ON t.ticket_id = a.ticket_id WHERE a.id=:i""", i=aid)
+    if not a or (user["role"] == "CUSTOMER" and a["customer_id"] != user["user_id"]):
+        raise HTTPException(404, "Photo not found")
+    return Response(content=bytes(a["data"]), media_type=a["content_type"],
+                    headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": "inline", "Content-Security-Policy": "default-src 'none'"})
 
 
 @router.post("/tickets/{tid}/messages")
 def ticket_follow_up(tid: str, body: FollowUpIn, user=Depends(require_role("CUSTOMER")), db: Session = Depends(get_db)):
     """Continue the conversation on a ticket; returns the updated ticket."""
+    if not body.message.strip() and body.photo is None:
+        raise HTTPException(400, "Write a message or attach a photo.")
     try:
-        pipeline.follow_up(db, user, tid, body.message.strip())
+        pipeline.follow_up(db, user, tid, body.message.strip(), _photo(body.photo))
     except LookupError:
         raise HTTPException(404, "Ticket not found")
+    except attachments.BadPhoto as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
     return get_ticket(tid, user, db)
 
 

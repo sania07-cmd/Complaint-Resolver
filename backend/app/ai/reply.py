@@ -53,6 +53,14 @@ def draft(name: str, d: dict, execution: str, citations: list[dict], ticket_id: 
     hi = f"Hi {name},"
     track = f" Your parcel is {tracking}." if tracking else ""
     o, a = d["outcome"], d["action"]
+    if o == "NEEDS_INFO" and a == "REQUEST_PHOTO":
+        what = f"your {d['item']}" if d.get("item") else "your item"
+        return (f"{hi} I'm sorry {what} arrived damaged. To go ahead, I need a clear photo of the damage, and of the "
+                f"box if you still have it{cite}. Tap the camera button below to attach it, and a team member will "
+                f"review it. Your ticket number is {ticket_id}.")
+    if o == "PENDING_APPROVAL" and "photo of the damage received" in (d.get("reasons") or []):
+        return (f"{hi} thanks for the photo. A team member is reviewing your claim{cite}, and we'll update you here "
+                f"soon. Your ticket number is {ticket_id}.")
     if o == "ESCALATE":
         seen = f" Our records show your parcel as {tracking}." if tracking else ""
         return (f"{hi} thank you for telling us, and I'm sorry this has been a hassle.{seen} I've passed your request to "

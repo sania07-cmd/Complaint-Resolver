@@ -21,7 +21,7 @@
       "OTHER"
     ],
     "damage_report_window_hours": 48,
-    "damage_photo_required_above_inr": 2000,
+    "damage_photo_required_above_inr": 0,
     "damage_remedies": [
       "FULL_REFUND",
       "REPLACEMENT"

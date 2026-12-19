@@ -1,8 +1,8 @@
 /** Customer workflows for choosing orders, filing complaints, and tracking tickets. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, day, post, rs, type Order, type Ticket, type TicketRow, type User } from "../api";
+import { api, day, post, rs, toPhoto, type Order, type Ticket, type TicketRow, type User } from "../api";
 import type { Go } from "../App";
-import { Badge, Button, Citations, Icon, Markdown, Progress, StatusBadge, progressFor } from "../ui";
+import { Badge, Button, Citations, Icon, Markdown, Photo, Progress, StatusBadge, progressFor } from "../ui";
 
 /* ---------- order card ---------- */
 /** Convert order status and delivery dates into the label and tone used by the order list. */
@@ -30,11 +30,17 @@ export function OrderCard({ order, selected, onClick }: { order: Order; selected
 const ACTION_LABEL: Record<string, string> = {
   REFUND: "refund", "REFUND+VOUCHER": "refund + delay voucher", VOUCHER: "delay voucher", REPLACEMENT: "Free replacement",
   CANCEL: "cancellation", INFO: "Update shared", STATUS_UPDATE: "Refund already in progress", NONE: "No action needed",
+  REQUEST_PHOTO: "Photo needed",
 };
 /** Derive a concise customer-facing outcome summary from a ticket's status and decision. */
 function summaryOf(t: Ticket): { head: string; sub: string } {
   const d = t.decision;
-  const sub = t.status === "PENDING_APPROVAL" ? "Awaiting team confirmation" : t.status === "RESOLVED" ? "Completed" : t.status === "ESCALATED" ? "A specialist will review this" : "In progress";
+  const sub = t.status === "PENDING_APPROVAL" ? "Awaiting team confirmation" : t.status === "RESOLVED" ? "Completed"
+    : t.status === "ESCALATED" ? "A specialist will review this" : t.status === "AWAITING_CUSTOMER" ? "Waiting for your photo" : "In progress";
+  if (t.status === "AWAITING_CUSTOMER") return { head: "Photo needed", sub };
+  if (t.status === "PENDING_APPROVAL" && d?.action !== "REQUEST_PHOTO" && t.messages?.some((m) => m.photos?.length)) {
+    return { head: "Under review", sub: "A team member is checking your photo" };
+  }
   if (!d || t.status === "ESCALATED") return { head: "Sent to a specialist", sub };
   const label = ACTION_LABEL[d.action] ?? (d.action.startsWith("DENY") ? "Not covered by policy" : d.action.toLowerCase());
   return { head: d.amount > 0 ? `${rs(d.amount)} ${label}` : label.charAt(0).toUpperCase() + label.slice(1), sub };
@@ -42,6 +48,7 @@ function summaryOf(t: Ticket): { head: string; sub: string } {
 
 const NEXT: Record<string, string> = {
   PENDING_APPROVAL: "A team member confirms it, usually within 24 hours. We'll message you here.",
+  AWAITING_CUSTOMER: "Attach a clear photo of the damage in the chat. A team member reviews it.",
   ESCALATED: "A specialist will look into it personally and reply in this chat.",
   RESOLVED: "Nothing more is needed from you.",
 };
@@ -52,16 +59,24 @@ const time = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric"
  *  the customer can keep the conversation going; the server answers and returns the updated ticket. */
 export function Chat({ t, onUpdate }: { t: Ticket; onUpdate?: (t: Ticket) => void }) {
   const [draft, setDraft] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const needsPhoto = t.status === "AWAITING_CUSTOMER";
   useEffect(() => { if (onUpdate) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [t.messages?.length, onUpdate]);
+  useEffect(() => { if (!file) { setPreview(null); return; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
   async function send() {
     const text = draft.trim();
-    if (!text) return;
+    if (!text && !file) return;
     setSending(true); setErr("");
-    try { onUpdate!(await post<Ticket>(`/tickets/${t.ticket_id}/messages`, { message: text })); setDraft(""); }
-    catch (x) { setErr((x as Error).message); } finally { setSending(false); }
+    try {
+      const photo = file ? await toPhoto(file) : null;
+      onUpdate!(await post<Ticket>(`/tickets/${t.ticket_id}/messages`, { message: text, photo }));
+      setDraft(""); setFile(null);
+    } catch (x) { setErr((x as Error).message); } finally { setSending(false); }
   }
   const msgs = t.messages?.length ? t.messages
     : [{ sender: "CUSTOMER", body: t.message, created_at: t.created_at }, ...(t.reply ? [{ sender: "AI", body: t.reply, created_at: t.created_at }] : [])];
@@ -72,18 +87,31 @@ export function Chat({ t, onUpdate }: { t: Ticket; onUpdate?: (t: Ticket) => voi
         return (
           <div className={`bubble-row ${me ? "me" : "them"}`} key={i}>
             {!me && <span className={`avatar ${m.sender === "AI" ? "ai" : "team"}`}>{m.sender === "AI" ? "R" : "S"}</span>}
-            <div className="bubble"><small>{WHO[m.sender] ?? m.sender} · {time(m.created_at)}</small><Markdown text={m.body} /></div>
+            <div className="bubble"><small>{WHO[m.sender] ?? m.sender} · {time(m.created_at)}</small>
+              {m.photos && m.photos.length > 0 && <div className="bubble-photos">{m.photos.map((p) => <Photo key={p} id={p} alt="Photo you attached" />)}</div>}
+              {m.body && <Markdown text={m.body} />}</div>
           </div>
         );
       })}
       {sending && <div className="bubble-row them"><span className="avatar ai">R</span><div className="bubble typing" aria-label="ResolveIQ is replying"><i /><i /><i /></div></div>}
       <div ref={end} />
+      {onUpdate && needsPhoto && !file && (
+        <div className="photo-ask"><Icon name="camera" size={18} /><span><b>Photo needed</b> A clear photo of the damage (and the box, if you have it) lets our team review your claim.</span>
+          <Button kind="secondary" onClick={() => picker.current?.click()}>Add photo</Button></div>
+      )}
       {onUpdate && t.status !== "CLOSED" && (
         <form className="chat-reply" onSubmit={(e) => { e.preventDefault(); send(); }}>
-          <textarea rows={1} maxLength={1000} value={draft} placeholder="Reply to ResolveIQ…" aria-label="Your reply"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-          <Button type="submit" disabled={sending || !draft.trim()}>{sending ? "Sending…" : <>Send <Icon name="arrow" size={15} /></>}</Button>
+          <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" hidden
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = ""; }} />
+          <button type="button" className={`attach ${file ? "on" : ""}`} onClick={() => picker.current?.click()} aria-label="Attach a photo" title="Attach a photo"><Icon name="camera" size={18} /></button>
+          <div className="reply-body">
+            {preview && <div className="attach-chip"><img src={preview} alt="Photo to send" /><span>{file?.name}</span>
+              <button type="button" onClick={() => setFile(null)} aria-label="Remove photo"><Icon name="x" size={12} /></button></div>}
+            <textarea rows={1} maxLength={1000} value={draft} placeholder={file ? "Add a note (optional)…" : needsPhoto ? "Attach a photo, or reply…" : "Reply to ResolveIQ…"} aria-label="Your reply"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          </div>
+          <Button type="submit" disabled={sending || (!draft.trim() && !file)}>{sending ? "Sending…" : <>Send <Icon name="arrow" size={15} /></>}</Button>
         </form>
       )}
       {err && <p className="inline-error" role="alert">{err}</p>}
@@ -103,6 +131,7 @@ export function Details({ t }: { t: Ticket }) {
       ["Delivery", o.tracking ? o.tracking.charAt(0).toUpperCase() + o.tracking.slice(1) : `Due ${day(o.promised_by)}`],
     ] as [string, ReactNode][] : []),
     ...(d?.refund_method && d.amount > 0 ? [["Refund to", REFUND_TO[d.refund_method] ?? d.refund_method]] as [string, ReactNode][] : []),
+    ...(t.photos?.length ? [["Photos", `${t.photos.length} attached · with the review team`]] as [string, ReactNode][] : []),
   ];
   return (
     <div className="details">
@@ -127,23 +156,23 @@ export function ResultCard({ t, goTickets, onUpdate }: { t: Ticket; goTickets?: 
   );
 }
 
-/* ---------- photo box: UI preview only, nothing is uploaded or analysed yet ---------- */
-/** Preview a locally selected image and release its object URL when it changes or closes. */
-function Evidence({ close }: { close: () => void }) {
+/* ---------- photo box: one photo sent with the complaint (damage claims need one) ---------- */
+/** Choose or remove the photo that goes with the complaint, with a local preview. */
+function Evidence({ file, setFile, close }: { file: File | null; setFile: (f: File | null) => void; close: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   // Object URLs are browser resources, so release the previous preview on change/unmount.
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => { if (!file) { setUrl(null); return; } const u = URL.createObjectURL(file); setUrl(u); return () => URL.revokeObjectURL(u); }, [file]);
   return (
     <div className="evidence">
-      <div className="evidence-head"><div><p className="eyebrow">EVIDENCE CHECK · PREVIEW</p><h3>Add photos</h3></div><button onClick={close} aria-label="Close"><Icon name="x" /></button></div>
-      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setUrl(URL.createObjectURL(f)); }} />
+      <div className="evidence-head"><div><p className="eyebrow">EVIDENCE</p><h3>Add a photo</h3></div><button onClick={close} aria-label="Close"><Icon name="x" /></button></div>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); e.target.value = ""; }} />
       {!url ? (
-        <button className="dropzone" onClick={() => input.current?.click()}><Icon name="camera" size={28} /><b>Tap to choose a photo</b><span>JPG or PNG · up to 10MB</span></button>
+        <button className="dropzone" onClick={() => input.current?.click()}><Icon name="camera" size={28} /><b>Tap to choose a photo</b><span>JPG, PNG or WebP · up to 5 MB</span></button>
       ) : (
         <div>
-          <div className="photo-preview"><img src={url} alt="Selected evidence" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} /><button onClick={() => setUrl(null)} aria-label="Remove photo"><Icon name="x" size={14} /></button></div>
-          <div className="review-banner"><Icon name="shield" /> Preview only: photo checks are not connected yet, and this photo is not uploaded.</div>
+          <div className="photo-preview"><img src={url} alt="Selected evidence" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} /><button onClick={() => setFile(null)} aria-label="Remove photo"><Icon name="x" size={14} /></button></div>
+          <div className="review-banner ok"><Icon name="shield" /> This photo is sent with your complaint. For damaged items, a team member checks it before anything is confirmed.</div>
         </div>
       )}
     </div>
@@ -169,6 +198,7 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [photo, setPhoto] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [stage, setStage] = useState(0);
   // The request runs every step on the server in one go; this walks through them on a timer so the wait is
   // readable. Step order is the real order; timings are approximate.
@@ -184,7 +214,11 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
   /** Submit complaint text and selected order, preserving API errors for the form. */
   async function submit() {
     setBusy(true); setErr(""); setResult(null);
-    try { setResult(await post<Ticket>("/tickets", { message, order_id: orderId })); sessionStorage.removeItem("sample"); }
+    try {
+      const p = photoFile ? await toPhoto(photoFile) : null;
+      setResult(await post<Ticket>("/tickets", { message, order_id: orderId, photo: p }));
+      sessionStorage.removeItem("sample"); setPhotoFile(null); setPhoto(false);
+    }
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   /** Change the selected order and clear a stale result from the previous selection. */
@@ -222,14 +256,14 @@ export function Complaint({ user, go }: { user: User; go: Go }) {
             <div className="suggestions">{SUGGESTIONS.map(([l, m]) => <button key={l} onClick={() => { setMessage(m); setResult(null); }}>{l}</button>)}</div>
             <div className="composer-actions">
               <div>
-                <button className={photo ? "active" : ""} onClick={() => setPhoto(!photo)}><Icon name="paperclip" /> Add photo</button>
+                <button className={photo || photoFile ? "active" : ""} onClick={() => setPhoto(!photo)}><Icon name="paperclip" /> {photoFile ? "Photo added" : "Add photo"}</button>
                 <button onClick={() => go("voice")}><Icon name="mic" /> Voice</button>
                 <span>English / Hinglish OK</span>
               </div>
               <Button disabled={busy || !message.trim() || orders === null} onClick={submit}>{busy ? "Working…" : <>Send complaint <Icon name="arrow" /></>}</Button>
             </div>
             {busy && <ol className="stages" aria-live="polite">{STAGES.map((x, i) => <li key={x} className={i < stage ? "done" : i === stage ? "now" : ""}>{x}</li>)}</ol>}
-            {photo && <Evidence close={() => setPhoto(false)} />}
+            {photo && <Evidence file={photoFile} setFile={setPhotoFile} close={() => setPhoto(false)} />}
           </section>
           {err && <div className="error-box">{err}</div>}
           {result ? <ResultCard t={result} goTickets={() => go("ticket", result.ticket_id)} onUpdate={setResult} />
@@ -273,7 +307,8 @@ export function TicketDetail({ id, go }: { id: string; go: Go }) {
   const executed = t.actions.some((a) => a.status === "EXECUTED" || a.status === "DONE");
   const steps = [
     ["Created", true, day(t.created_at)], ["Understood", true, "Message analysed"], ["Decision proposed", !!t.decision, t.decision_rule ?? ""],
-    [t.status === "PENDING_APPROVAL" ? "Awaiting approval" : t.status === "ESCALATED" ? "With a specialist" : "Reviewed", t.status !== "ANALYZING", t.approver_role ? `${t.approver_role} review` : "Automatic"],
+    t.status === "AWAITING_CUSTOMER" ? ["Waiting for your photo", false, "Attach it in the chat"]
+      : [t.status === "PENDING_APPROVAL" ? "Awaiting approval" : t.status === "ESCALATED" ? "With a specialist" : "Reviewed", t.status !== "ANALYZING", t.approver_role ? `${t.approver_role} review` : "Automatic"],
     ["Action executed", executed || t.status === "RESOLVED", executed ? "Completed" : "Next step"],
   ] as [string, boolean, string][];
   return (
